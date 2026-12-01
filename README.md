@@ -5,18 +5,48 @@ An agentic replacement for the Excel quote-draft process. It is built with **Mic
 - Case brief: `docs-oryginal/participant-brief.md`; sample data: `data/` (copied from `docs-oryginal/`)
 - Architecture: [docs/architecture.md](docs/architecture.md) · Pitch storyline: [docs/pitch.md](docs/pitch.md)
 
-## Quick start (Windows, Git Bash or PowerShell)
+## Getting started
 
-```bash
+You need **Python 3.11+** and Git. Run all commands from the project root, after you `git pull`.
+
+### 1. Create the virtual environment (one-time)
+
+**Windows (PowerShell)**
+```powershell
 python -m venv .venv
-.venv/Scripts/pip install -e ".[dev]"
-cp .env.example .env            # then fill AZURE_FOUNDRY_RESOURCE and AZURE_FOUNDRY_API_KEY
-.venv/Scripts/python scripts/check_llm.py      # round-trip each model through Foundry
-.venv/Scripts/python -m pytest                 # rules, audit and agent wiring tests
-.venv/Scripts/streamlit run app/Home.py
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
 ```
 
-Without a Foundry key, everything works except the LLM narrative and explanations: drafting, rules, fixes, trace and evals run deterministically.
+**macOS (Terminal)**
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+### 2. Add the `.env` file
+
+You will receive the `.env` file with the Azure AI Foundry key **through a separate channel**. Save it as `.env` in the project root, next to `.env.example`.
+
+- Never commit `.env`. It is already in `.gitignore`.
+- Without `.env`, the app still runs: drafting, rules, fixes, trace and evals all work. Only the LLM narrative and explanations are missing.
+
+### 3. Run
+
+Activate the venv in every new terminal:
+- Windows: `Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned; .venv\Scripts\Activate.ps1`
+- macOS: `source .venv/bin/activate`
+
+Then run:
+```bash
+python scripts/check_llm.py      # check the LLM connection: each model should print [PASS]
+python -m pytest                 # run the tests: all should pass
+streamlit run app/Home.py        # start the UI at http://localhost:8501
+```
+
+After pulling changes that touch `pyproject.toml`, run `pip install -e ".[dev]"` again.
 
 ## LLM configuration (`.env`)
 

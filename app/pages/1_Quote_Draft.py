@@ -13,12 +13,13 @@ import pandas as pd
 import streamlit as st
 
 from nexlara.agents.drafting import make_line, next_line_id, normalise_ramp, recompute
-from nexlara.agents.orchestrator import hitl_apply_fix, hitl_final_decision
+from nexlara.agents.orchestrator import hitl_apply_fix
 from nexlara.audit.store import get_store, log_event, run_context, span
 from nexlara.config import get_settings
 from nexlara.data.renewals import load_renewals
 from nexlara.data.repo import get_repo
-from nexlara.renewals.approvers import latest_ooo, load_approvers
+from nexlara.renewals.approvals import APPROVED, REJECTED, WAITING, all_submissions, latest_by_opp, submit
+from nexlara.renewals.approvers import latest_ooo, load_approvers, resolve_active
 from nexlara.renewals.prefill import find_renewal, prefill_renewal
 from nexlara.renewals.readiness import REQUIRED, REVENUE, REVIEW, SUGGEST, readiness
 from nexlara.rules.fixer import add_years
@@ -315,13 +316,25 @@ with left:
     with st.container(border=True):
         st.markdown("#### Submit")
         blockers = [i for i in rd.items if i.block]
+        ooo_now = latest_ooo(store.table_rows("approver_ooo"))
+        last = latest_by_opp(all_submissions(store, repo, {opp_id}, approvers, as_of, ooo_now)).get(opp_id)
+        last = last if last is not None and last.source == "app" else None
+        if last is not None and last.status == WAITING:
+            st.info(f"Submitted ({last.sub_id}) to {last.approver_id or 'nobody'}: waiting for a decision.")
+        elif last is not None and last.status == APPROVED:
+            st.success(f"Approved by {last.decided_by}. Any further change needs re-approval.")
+        elif last is not None and last.status == REJECTED:
+            st.warning(f"Rejected by {last.decided_by}: {last.decision_rationale}. Fix it and resubmit.")
         note = st.text_area("Note for approvers", key=f"note_{opp_id}", height=90)
-        if st.button("Submit for approval", type="primary", disabled=bool(blockers)):
-            st_["decision"] = hitl_final_decision(st_["run_id"], actor, draft, report, "submit", note)
+        waiting = last is not None and last.status == WAITING
+        label = "Resubmit for approval" if last is not None else "Submit for approval"
+        if st.button(label, type="primary", disabled=bool(blockers) or waiting):
+            act = resolve_active(opp.primary_approver, approvers, as_of, ooo_now)
+            submit(store, run_id=st_["run_id"], actor=actor, opp_id=opp_id, draft=draft, report=report,
+                   current_arr=opp.current_arr, active=act, note=note)
+            st.rerun()
         if blockers:
             st.markdown(f"<div class='c-bad nx-note'>Resolve {len(blockers)} required item(s) first.</div>",
                         unsafe_allow_html=True)
-        if st_.get("decision"):
-            st.success(f"Submitted to {report.routing.tier} ({aa.get('name') or 'no approver'}).")
         st.caption(f"Run `{st_['run_id']}` · ruleset v{report.ruleset_version} · This draft: 0 AI calls "
                    "(rules only; the Renewal Agent is Step 10)")

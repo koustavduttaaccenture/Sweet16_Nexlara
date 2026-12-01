@@ -30,6 +30,7 @@ PREFIXES: dict[str, str] = {
     "nae": "nae",              # next_action_events row
     "hitl_response": "hres",
     "ruleset": "rset",         # ruleset registry row
+    "submission": "sub",       # a quote submitted for approval
 }
 _BY_PREFIX = {v: k for k, v in PREFIXES.items()}
 

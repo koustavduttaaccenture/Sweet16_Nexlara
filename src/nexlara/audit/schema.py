@@ -47,6 +47,17 @@ CHAINED: dict[str, tuple[str, list[tuple[str, str]]]] = {
         ("ooo_id", "TEXT"), ("approver_id", "TEXT NOT NULL"), ("ooo_from", "TEXT"), ("ooo_to", "TEXT"),
         ("active", "INTEGER NOT NULL"), ("set_by", "TEXT NOT NULL"), ("reason", "TEXT"),
         ("created_at", "TEXT NOT NULL")]),
+    "submissions": ("sub_id", [
+        ("sub_id", "TEXT"), ("opp_id", "TEXT NOT NULL"), ("draft_id", "TEXT"), ("run_id", "TEXT"),
+        ("source", "TEXT NOT NULL"),                     # app | d365 (historical submitted quote)
+        ("account_name", "TEXT"), ("acv", "REAL"), ("current_arr", "REAL"), ("tier", "TEXT"),
+        ("primary_approver", "TEXT"), ("approver_id", "TEXT"), ("routing_reason", "TEXT"),
+        ("open_blockers_json", "TEXT"), ("snapshot_json", "TEXT NOT NULL"), ("note", "TEXT"),
+        ("submitted_by", "TEXT"), ("created_at", "TEXT NOT NULL")]),
+    "approval_decisions": ("dec_id", [
+        ("dec_id", "TEXT"), ("sub_id", "TEXT NOT NULL"), ("approver_id", "TEXT NOT NULL"), ("approver_role", "TEXT"),
+        ("decision", "TEXT NOT NULL"),                   # approved | rejected
+        ("rationale", "TEXT"), ("created_at", "TEXT NOT NULL")]),
     "eval_runs": ("evrun_id", [
         ("evrun_id", "TEXT"), ("ruleset_version", "TEXT"), ("model", "TEXT"), ("mode", "TEXT"),
         ("as_of_date", "TEXT"), ("params_json", "TEXT"), ("created_at", "TEXT NOT NULL")]),

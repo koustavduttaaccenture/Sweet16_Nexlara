@@ -12,9 +12,12 @@ from datetime import date
 import ui_common as ui  # noqa: I001  (sets sys.path)
 import streamlit as st
 
+import approver_view
+
 from nexlara.audit.store import get_store, log_event, run_context
 from nexlara.config import get_settings
 from nexlara.ids import new_id
+from nexlara.renewals.approvals import QUOTE_STATUS, all_submissions, latest_by_opp
 from nexlara.renewals.approvers import ActiveApprover, latest_ooo, load_approvers, resolve_active
 from nexlara.data.renewals import RenewalOpp, load_renewals
 from nexlara.data.repo import get_repo
@@ -59,6 +62,14 @@ CSS = """<style>
 .nx-alert-t { font-weight:700; font-size:1rem; color:#6b3f00; }
 .nx-alert.late .nx-alert-t { color:#8a1f1f; }
 .nx-alert-d { font-size:.88rem; color:#6b4a1a; margin-top:2px; }
+.nx-check { border-radius:10px; padding:9px 12px; border:1px solid #e1e4ec; margin-bottom:6px; }
+.nx-check.block { background:#fdecec; border-color:#f1b9b9; }
+.nx-check.warn { background:#fff5e5; border-color:#f2cf96; }
+.nx-check.tip { background:#f0edff; border-color:#cfc5ff; }
+.nx-check .t { font-weight:600; font-size:.88rem; }
+.nx-check .tag { font-size:.64rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em; margin-left:6px;
+                 padding:1px 6px; border-radius:4px; background:rgba(0,0,0,.06); color:#5b6273; }
+.nx-check .d { font-size:.82rem; color:#5b6273; margin-top:2px; }
 [class*="st-key-na_"] button p { font-size:.8rem; white-space:nowrap; }
 </style>"""
 
@@ -104,6 +115,11 @@ def _days(d: int | None) -> str:
 
 
 def _status(o: RenewalOpp) -> str:
+    sub = subs.get(o.opp_id)
+    if sub is not None and sub.source == "app":
+        txt = {"waiting": f"waiting on {sub.approver_id or 'nobody'}", "approved": f"approved by {sub.decided_by}",
+               "rejected": f"rejected by {sub.decided_by}: {sub.decision_rationale}"}[sub.status]
+        return f"{_e(o.stage)}<div class='nx-note'>submitted {_e(sub.sub_id[:12])}… · {_e(txt)}</div>"
     q = (f'<div class="nx-note">quote {_e(o.latest_quote_status)} · {_e(o.latest_quote_id)}</div>'
          if o.latest_quote_id else '<div class="nx-note">no quote yet</div>')
     return f"{_e(o.stage)}{q}"
@@ -147,8 +163,11 @@ def _on_action(o: RenewalOpp, action_type: str):
     if action_type in ("start_requote", "continue_requote"):
         st.session_state["selected_opp"] = o.opp_id
         st.session_state["_goto_quote"] = o.opp_id  # switched at the top of the next run (not inside a callback)
+    elif action_type == "track_approval" and (sub := subs.get(o.opp_id)) is not None:
+        st.toast(f"{o.account_name}: waiting on {sub.approver_id or 'nobody'} since {sub.created_at[:10]}"
+                 + (f" ({sub.routing_reason})" if sub.routing_reason else ""))
     else:
-        st.toast(f"{LABELS[action_type]} for {o.account_name}: action tracking arrives in Step 8.")
+        st.toast(f"{LABELS[action_type]} for {o.account_name}: contract sending is not built yet.")
 
 
 # ---------------------------------------------------------------- page
@@ -161,10 +180,29 @@ st.html(CSS)
 s = get_settings()
 ss = st.session_state
 
-# Header bar, as in the prototype: brand left, "view as" switch right (Approver view is a later step).
-st.markdown("""<div class="nx-top"><div class="nx-brand">Nexlara <span>Renewals</span></div><div style="flex:1"></div>
-<div class="nx-seg"><span class="on">AE</span><span class="off" title="Approver view is not built in this phase">Approver</span></div>
-</div>""", unsafe_allow_html=True)
+# Header bar, as in the prototype: brand left, "view as" switch right.
+h1, h2 = st.columns([5, 1.3], vertical_alignment="center")
+h1.markdown('<div class="nx-brand">Nexlara <span>Renewals</span></div>', unsafe_allow_html=True)
+if ss.get("w_persona") is None:  # segmented control can be deselected: fall back to AE
+    ss["w_persona"] = ss.get("persona") or "AE"
+with h2:
+    st.segmented_control("View as", ["AE", "Approver"], key="w_persona", label_visibility="collapsed")
+_save("persona")
+st.markdown("<div class='nx-top'></div>", unsafe_allow_html=True)
+store = get_store()
+approvers = load_approvers(s.path(s.approvers_path))
+ooo_overrides = latest_ooo(store.table_rows("approver_ooo"))
+
+if ss.persona == "Approver":
+    c_asof, _ = st.columns([1.1, 6])
+    with c_asof:
+        st.date_input("As of", key=_keep("rw_as_of", s.as_of))
+    _save("rw_as_of")
+    rows_raw, _f = _load(ss["w_rw_as_of"].isoformat())
+    approver_view.render(store=get_store(), repo=get_repo(), approvers=approvers,
+                         opps=[RenewalOpp(**r) for r in rows_raw], as_of=ss["w_rw_as_of"], ooo=ooo_overrides,
+                         keep=_keep, save=_save)
+    st.stop()
 
 f1, f2, f3, f4, f5, f6 = st.columns([1.1, 1.3, 1.2, 1.2, 1.4, 1.5])
 with f1:
@@ -172,12 +210,11 @@ with f1:
                   "(AS_OF_DATE in .env; default today). Set it for reproducible demos and evals.")
 rows_raw, filter_used = _load(ss["w_rw_as_of"].isoformat())
 opps = [RenewalOpp(**r) for r in rows_raw]
-actions = {o.opp_id: derive_next_action(o.stage, o.latest_quote_status) for o in opps}
-weights = PriorityWeights(s.priority_w_expiry, s.priority_w_value, s.renewal_horizon_days)
-store = get_store()
-approvers = load_approvers(s.path(s.approvers_path))
-ooo_overrides = latest_ooo(store.table_rows("approver_ooo"))
 as_of = ss["w_rw_as_of"]
+subs = latest_by_opp(all_submissions(store, get_repo(), {o.opp_id for o in opps}, approvers, as_of, ooo_overrides))
+actions = {o.opp_id: derive_next_action(o.stage, QUOTE_STATUS[subs[o.opp_id].status] if o.opp_id in subs
+                                        else o.latest_quote_status) for o in opps}
+weights = PriorityWeights(s.priority_w_expiry, s.priority_w_value, s.renewal_horizon_days)
 active = {o.opp_id: resolve_active(o.primary_approver, approvers, as_of, ooo_overrides) for o in opps}
 
 with f2:

@@ -1,0 +1,212 @@
+# Nexlara consolidated quote-validity rules.
+# Published rule sets are IMMUTABLE: any change = new file with a new version.
+# Every evaluation records ruleset version + SHA-256 of this file for audit.
+version: "1.0.0"
+published: "2026-12-01"
+owner: "Global Commercial Finance (GCF)"
+supersedes: null
+changelog:
+  - "Initial consolidation of CPQ, Pricing App, DMT, DHI and Legal rules as written in the participant brief."
+
+rules:
+  - id: R-DATA-001
+    name: Mandatory quote header data complete and consistent
+    category: Data quality
+    source_system: D365 CPQ
+    severity: Blocker
+    rejection_codes: [DATA_ERROR]
+    params:
+      required_fields: [account_name, deal_motion, currency, contract_start, contract_end, close_date, license_model]
+      allowed_currencies: [EUR, USD, AUD, GBP, CHF, SEK, NOK, DKK]
+    remediation: "Complete the missing header fields; contract end must be after start and BOM quantities/prices must be positive."
+
+  - id: R-DATA-002
+    name: Declared header ACV matches BOM-calculated ACV
+    category: Data quality
+    source_system: Excel -> CPQ transcription
+    severity: Warning
+    rejection_codes: [DATA_ERROR]
+    params:
+      tolerance_pct: 5
+    remediation: "Use the BOM-calculated ACV (the assistant computes it; no manual re-typing)."
+
+  - id: R-LEP-001
+    dhi_code: DHI-C-005
+    name: Net price at or above Lower Eligibility Price (LEP)
+    category: Pricing
+    source_system: Pricing App
+    severity: Blocker
+    rejection_codes: [PRICE_BELOW_LEP, DHI_FLAG_UNRESOLVED]
+    params:
+      tolerance_eur: 0.01
+    remediation: "Raise the net unit price to at least the LEP floor, or obtain senior escalation."
+
+  - id: R-DISC-001
+    name: Discount within standard discount ceiling (or justified)
+    category: Pricing
+    source_system: Pricing App
+    severity: Warning
+    rejection_codes: [MISSING_JUSTIFICATION]
+    params:
+      escalate_to: MU CFO
+    remediation: "Reduce the discount to the SKU ceiling or add a written discount justification (routes to MU CFO)."
+
+  - id: R-PHS-001
+    dhi_code: DHI-C-002
+    name: Year-1 ACV at least 50% (phasing rule)
+    category: Phasing
+    source_system: Deal Modelling Tool
+    severity: Blocker
+    rejection_codes: [PHASING_NONCOMPLIANT, DHI_FLAG_UNRESOLVED]
+    params:
+      min_ratio: 0.5
+      basis: total_contract   # annualised = Year-1 vs average annual contract value; total_contract = Year-1 vs whole TCV
+    assumption: true
+    remediation: "Re-phase the ramp so that Year-1 ACV reaches the minimum share."
+
+  - id: R-DUR-001
+    dhi_code: DHI-C-001
+    name: Contract duration within standard range (1, 2 or 3 years)
+    category: Contract
+    source_system: D365 CPQ
+    severity: Blocker
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    params:
+      allowed_years: [1, 2, 3]
+      tolerance_years: 0.05
+    remediation: "Align the contract end date to a 1, 2 or 3-year term."
+
+  - id: R-SKU-001
+    dhi_code: DHI-C-006
+    name: No deprecated or sunset SKUs
+    category: Product
+    source_system: Pricing App
+    severity: Warning
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    params:
+      blocker_statuses: [Deprecated]
+      warning_statuses: [Sunset Notice]
+      deprecated_severity: Blocker
+    remediation: "Replace with the successor SKU from the catalogue."
+
+  - id: R-AAI-001
+    dhi_code: DHI-C-003
+    name: Auto-attached AI units have explicit rationale
+    category: Product
+    source_system: D365 CPQ / ServiceNow
+    severity: Warning
+    rejection_codes: [MISSING_JUSTIFICATION, DHI_FLAG_UNRESOLVED]
+    remediation: "Confirm the AI unit with a customer-facing rationale, or remove it (no ServiceNow ticket needed)."
+
+  - id: R-606-001
+    dhi_code: DHI-C-007
+    name: ASC 606 - SSP documented for Consumption / Subscription+Overage lines
+    category: ASC 606
+    source_system: Revenue Accounting
+    severity: Blocker
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    params:
+      license_models: [Consumption, Subscription+Overage]
+      require_overage_rate_for: [Subscription+Overage]
+    remediation: "Attach the SSP schedule (and overage rate) so transaction price can be allocated."
+
+  - id: R-606-002
+    dhi_code: DHI-C-008
+    name: ASC 606 - revenue allocation schedule for mixed perpetual + subscription BOM
+    category: ASC 606
+    source_system: Revenue Accounting
+    severity: Warning
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    remediation: "Attach a revenue allocation schedule across performance obligations."
+
+  - id: R-OP-001
+    dhi_code: DHI-OP-001
+    name: Perpetual maintenance rate at or above standard
+    category: On-Premise
+    source_system: D365 CPQ
+    severity: Warning
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    params:
+      min_maintenance_pct: 18
+    remediation: "Set maintenance to at least 18% of net licence value."
+
+  - id: R-OP-002
+    dhi_code: DHI-OP-002
+    name: Bundled perpetual + cloud has approved commercialisation path
+    category: On-Premise
+    source_system: D365 CPQ
+    severity: Blocker
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    remediation: "Use an approved bundle path (e.g. cloud successor SKU) or attach the commercialisation approval."
+
+  - id: R-SV-001
+    dhi_code: DHI-SV-001
+    name: Fixed-fee services require a signed Statement of Work
+    category: Services
+    source_system: Services
+    severity: Blocker
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    remediation: "Attach the signed SoW before submission."
+
+  - id: R-SV-002
+    dhi_code: DHI-SV-002
+    name: Subcontractor rate within geography ceiling
+    category: Services
+    source_system: Services
+    severity: Warning
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    remediation: "Reduce subcontractor rate to the approved ceiling or document the exception."
+
+  - id: R-AB-001
+    dhi_code: DHI-AB-001
+    name: Approval bypass references must be documented
+    category: Governance
+    source_system: Approval workflow
+    severity: Blocker
+    rejection_codes: [MISSING_JUSTIFICATION, DHI_FLAG_UNRESOLVED]
+    params:
+      keywords: [bypass, offline, verbal, pre-approved by, pre-approval]
+    remediation: "Attach the written approval record (actor, date, rationale) or remove the reference."
+
+  - id: R-MCCA-001
+    name: MCCA signed (unless Corporate with Standard T&C)
+    category: Legal
+    source_system: D365 CPQ / Legal
+    severity: Blocker
+    rejection_codes: [MISSING_MCCA]
+    remediation: "Obtain the signed MCCA (or use Standard T&C for Corporate customers)."
+
+  - id: R-TC-001
+    name: Non-standard T&C require Legal sign-off
+    category: Legal
+    source_system: Legal
+    severity: Blocker
+    rejection_codes: [NONSTANDARD_TC]
+    params:
+      nonstandard_types: [Custom]
+    remediation: "Obtain Legal sign-off on the custom clauses before submission (also routes to MU CFO)."
+
+# Delegation of Authority routing (non-negotiable above thresholds).
+doa:
+  assumption: true
+  tiers:
+    - tier: Board
+      min_acv_eur: 2500000
+    - tier: MU CFO
+      min_acv_eur: 1000000
+    - tier: First Approver
+      min_acv_eur: 0
+  escalate_to_mu_cfo_when:
+    - discount_above_ceiling
+    - custom_tc
+    - perpetual_cloud_bundle
+
+auto_approval:
+  assumption: true
+  max_acv_eur: 100000
+  segments: [Corporate]
+  t_and_c_types: [Standard]
+  require_mcca_signed: true
+  require_catalogue_only: true      # every SKU pre_approved_config_eligible
+  require_discount_within_band: true  # discount <= pre_approved_discount_band_pct
+  allow_warnings: false

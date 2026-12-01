@@ -18,8 +18,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from ulid import ULID
-
+from nexlara import ids
+from nexlara.audit import schema as chained_schema
 from nexlara.config import get_settings
 
 EVENT_TYPES = ("run", "agent_step", "tool_call", "llm_call", "rule_eval", "decision", "hitl", "error")
@@ -93,8 +93,9 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
-def new_id(prefix: str) -> str:
-    return f"{prefix}-{ULID()}"
+def new_id(kind: str) -> str:
+    """Prefixed time-sortable id, e.g. ``run_01J...`` (see nexlara.ids)."""
+    return ids.new_id(kind)
 
 
 def _json(obj: Any) -> str:
@@ -113,6 +114,7 @@ class AuditStore:
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(SCHEMA)
+        chained_schema.install(self._db)
         self._db.commit()
 
     @contextmanager
@@ -129,7 +131,7 @@ class AuditStore:
     # ---------------- writes (append only) ----------------
     def create_run(self, *, kind: str, title: str, quote_id: str | None = None, deal_type: str | None = None,
                    actor_id: str | None = None, model: str | None = None, ruleset_version: str | None = None) -> str:
-        run_id = new_id("RUN")
+        run_id = new_id("run")
         with self._lock, self._conn() as c:
             c.execute("INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?)",
                       (run_id, kind, quote_id, deal_type, actor_id, model, ruleset_version, title, now_iso()))
@@ -155,9 +157,21 @@ class AuditStore:
                        started_at, ended_at, duration_ms, prev, h))
         return event_id
 
+    def append(self, table: str, **row) -> str:
+        """Append one row to a chained append-only table (see audit.schema.CHAINED)."""
+        with self._lock, self._conn() as c:
+            return chained_schema.append_chained(c, table, row)
+
+    def verify_all(self) -> dict[str, tuple[bool, int, str | None]]:
+        """Verify the events chain and every typed chained table."""
+        with self._lock:
+            out = {"events": self.verify_chain()}
+            out.update(chained_schema.verify_chained(self._db))
+        return out
+
     def append_rule_evaluations(self, *, event_id: str, run_id: str, report) -> None:
         ts = now_iso()
-        rows = [(new_id("RE"), event_id, run_id, report.quote_id, r.rule_id, r.dhi_code, report.ruleset_version,
+        rows = [(new_id("rule_result"), event_id, run_id, report.quote_id, r.rule_id, r.dhi_code, report.ruleset_version,
                  report.ruleset_sha256, report.input_sha256, r.severity, int(r.passed), r.message, _json(r.evidence), ts)
                 for r in report.results]
         with self._lock, self._conn() as c:
@@ -272,8 +286,8 @@ class Span:
     """A traced step. Children created inside the `with` block get this span's id as parent_id."""
 
     def __init__(self, type: str, name: str, agent: str | None, payload: dict | None, rationale: str | None):
-        self.event_id = new_id({"run": "RUN", "agent_step": "STEP", "tool_call": "TOOL", "llm_call": "LLM",
-                                "rule_eval": "RULE", "decision": "DEC", "hitl": "HITL", "error": "ERR"}[type])
+        self.event_id = new_id({"run": "run", "agent_step": "step", "tool_call": "tool", "llm_call": "llm",
+                                "rule_eval": "eval", "decision": "decision", "hitl": "hitl", "error": "error"}[type])
         self.type, self.name, self.agent = type, name, agent
         self.payload: dict = dict(payload or {})
         self.rationale = rationale

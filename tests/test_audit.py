@@ -21,7 +21,7 @@ def test_nesting_and_chain(store):
     assert ev["inner"]["parent_id"] == outer.event_id
     assert ev["outer"]["parent_id"] is None
     assert ev["d"]["parent_id"] == outer.event_id and ev["d"]["actor_id"] == "AE-1"
-    assert inner.event_id.startswith("TOOL-") and outer.event_id.startswith("STEP-")
+    assert inner.event_id.startswith("tool_") and outer.event_id.startswith("step_")
     ok, n, bad = store.verify_chain()
     assert ok and n == 3 and bad is None
 

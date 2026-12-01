@@ -50,3 +50,12 @@ Package `src/nexlara/` is the core. The Streamlit app `app/` adds `src` to `sys.
 - **`models.py`:** Pydantic domain models (`QuoteDraft`, `BomLine`, `RuleReport`, `Fix`, …).
 
 `.gitattributes` forces LF on `rules/*.yaml` and `*.csv`. This matters because ruleset and report hashes are computed over the file bytes.
+
+## Renewals POC (in progress, see docs/data_map.md, docs/rule_catalogue.md, docs/framework_notes.md)
+
+The project is being narrowed to **Renewals only** (New Deal / Upsell / Cross-sell stay visible but disabled in the UI). Build steps run 0-16; done so far: 0 (docs), 1 (ids, schema, config), 2 (renewals filter), 6 (priority).
+- `ids.py`: prefixed, monotonic ULIDs (`run_`, `step_`, `tool_`, `llm_`, `eval_`, `dec_`, `hitl_`, `act_`, `dv_`, `draft_`, `evrun_`, `case_`, `rs_`). Use `new_id(kind)`; never build ids by hand.
+- `audit/schema.py`: typed chained append-only tables (`llm_calls`, `hitl_requests/responses`, `draft_versions`, `next_action_events`, `approver_ooo`, `eval_runs/cases`, `ruleset_registry`) written with `AuditStore.append(table, **row)`; `steps`, `tool_calls`, `decisions` are views over `events`. `drafts` and `next_actions` are mutable current-state tables.
+- `data/renewals.py`: the renewals-only filter (`load_renewals(repo, as_of)`), applied in the data layer. Days to expiry are recomputed from `as_of`; the CSV `days_to_expiry` column is stale. Risk file joins by account name (1:N), so `pick_contract` chooses one row.
+- `renewals/priority.py`: pure ordering (expiry bucket, then ARR desc, then opp id) and the optional priority score.
+- Default ruleset stays 1.3.0; renewal rules REN-001..005 will arrive as a new `rules_v1.4.0.yaml`. Their thresholds are ASSUMED until the business confirms.

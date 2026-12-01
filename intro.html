@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:mso="urn:schemas-microsoft-com:office:office" xmlns:msdt="uuid:C2F41010-65B3-11d1-A29F-00AA00C14882">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nexlara Technologies — Deal Approval Capstone</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --bg-alt: #161922;
+    --fg: #e8eaf0;
+    --muted: #9aa2b1;
+    --accent: #7c5cff;
+    --accent-2: #25d0a8;
+    --warn: #ffb547;
+    --border: #262a36;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    scroll-behavior: smooth;
+  }
+  .deck {
+    scroll-snap-type: y mandatory;
+    overflow-y: scroll;
+    height: 100vh;
+  }
+  .slide {
+    scroll-snap-align: start;
+    min-height: 100vh;
+    padding: 6vh 8vw;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+  }
+  .slide.cover {
+    background: radial-gradient(ellipse at top left, rgba(124, 92, 255, 0.25), transparent 60%),
+                radial-gradient(ellipse at bottom right, rgba(37, 208, 168, 0.18), transparent 60%),
+                var(--bg);
+  }
+  .eyebrow {
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    font-size: 0.78rem;
+    color: var(--accent);
+    margin-bottom: 1.2rem;
+    font-weight: 600;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 4.5vw, 4rem);
+    line-height: 1.1;
+    margin: 0 0 1.2rem 0;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  h2 {
+    font-size: clamp(1.6rem, 3vw, 2.6rem);
+    line-height: 1.15;
+    margin: 0 0 1.5rem 0;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  h3 {
+    font-size: 1.1rem;
+    margin: 0 0 0.4rem 0;
+    color: var(--fg);
+    font-weight: 600;
+  }
+  p, li {
+    font-size: clamp(1rem, 1.3vw, 1.2rem);
+    line-height: 1.55;
+    color: var(--fg);
+  }
+  .lead {
+    font-size: clamp(1.1rem, 1.6vw, 1.4rem);
+    color: var(--muted);
+    max-width: 60ch;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 1.2rem;
+    margin-top: 1.5rem;
+  }
+  .card {
+    background: var(--bg-alt);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.4rem 1.5rem;
+  }
+  .card .label {
+    color: var(--muted);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 0.4rem;
+  }
+  .card .value {
+    color: var(--accent-2);
+    font-weight: 700;
+    font-size: 1.2rem;
+  }
+  ul.clean {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  ul.clean li {
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 0.8rem;
+  }
+  ul.clean li:last-child { border-bottom: none; }
+  ul.clean li::before {
+    content: "→";
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .meta {
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+  .pillrow {
+    display: flex; flex-wrap: wrap; gap: 0.6rem;
+    margin-top: 1rem;
+  }
+  .pill {
+    background: rgba(124, 92, 255, 0.12);
+    color: var(--accent);
+    border: 1px solid rgba(124, 92, 255, 0.3);
+    border-radius: 999px;
+    padding: 0.35rem 0.8rem;
+    font-size: 0.85rem;
+    font-weight: 500;
+  }
+  .nav {
+    position: fixed;
+    bottom: 1.5rem; right: 1.5rem;
+    background: rgba(22, 25, 34, 0.85);
+    backdrop-filter: blur(6px);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.5rem 1rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+    z-index: 50;
+  }
+  .nav .count { color: var(--fg); font-weight: 600; }
+  .hint {
+    position: fixed;
+    bottom: 1.5rem; left: 1.5rem;
+    color: var(--muted);
+    font-size: 0.8rem;
+    z-index: 50;
+  }
+  table.metrics {
+    width: 100%;
+    max-width: 80ch;
+    border-collapse: collapse;
+    margin-top: 1.5rem;
+  }
+  table.metrics th, table.metrics td {
+    padding: 0.75rem 1rem;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    font-size: 1rem;
+  }
+  table.metrics th {
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  table.metrics td.cur { color: var(--warn); font-weight: 600; }
+  table.metrics td.tgt { color: var(--accent-2); font-weight: 600; }
+  .footer-link {
+    margin-top: 2rem;
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(124, 92, 255, 0.4);
+    padding-bottom: 2px;
+    display: inline-block;
+    font-weight: 500;
+  }
+  .footer-link:hover { color: var(--fg); border-color: var(--fg); }
+  .directions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1rem;
+    margin-top: 1.5rem;
+  }
+  .direction {
+    background: var(--bg-alt);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 8px;
+    padding: 1.2rem 1.4rem;
+  }
+  .direction .tag {
+    color: var(--accent);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 0.4rem;
+  }
+  .direction h3 { margin-bottom: 0.4rem; }
+  .direction p { font-size: 0.95rem; color: var(--muted); margin: 0; }
+</style>
+
+<!--[if gte mso 9]><xml>
+<mso:CustomDocumentProperties>
+<mso:xd_Signature msdt:dt="string"></mso:xd_Signature>
+<mso:display_urn_x003a_schemas-microsoft-com_x003a_office_x003a_office_x0023_Editor msdt:dt="string">Iyer, Abhilasha</mso:display_urn_x003a_schemas-microsoft-com_x003a_office_x003a_office_x0023_Editor>
+<mso:Order msdt:dt="string">95900.0000000000</mso:Order>
+<mso:xd_ProgID msdt:dt="string"></mso:xd_ProgID>
+<mso:_ExtendedDescription msdt:dt="string"></mso:_ExtendedDescription>
+<mso:display_urn_x003a_schemas-microsoft-com_x003a_office_x003a_office_x0023_Author msdt:dt="string">Iyer, Abhilasha</mso:display_urn_x003a_schemas-microsoft-com_x003a_office_x003a_office_x0023_Author>
+<mso:ComplianceAssetId msdt:dt="string"></mso:ComplianceAssetId>
+<mso:TemplateUrl msdt:dt="string"></mso:TemplateUrl>
+<mso:ContentTypeId msdt:dt="string">0x0101005B3E1F3D2B342148A594DBDCCD4FCCAB</mso:ContentTypeId>
+<mso:TriggerFlowInfo msdt:dt="string"></mso:TriggerFlowInfo>
+<mso:_SourceUrl msdt:dt="string"></mso:_SourceUrl>
+<mso:_SharedFileIndex msdt:dt="string"></mso:_SharedFileIndex>
+</mso:CustomDocumentProperties>
+</xml><![endif]-->
+</head>
+<body>
+<div class="deck" id="deck">
+
+  <section class="slide cover">
+    <div class="eyebrow">Capstone Case · Full-day design sprint + prototype build</div>
+    <h1>Re-imagining the deal approval process at Nexlara Technologies</h1>
+    <p class="lead">Diagnose the broken deal-approval machine, identify where the most value is trapped, and demonstrate a working reimagination of the highest-value slice. Teams of 3–5.</p>
+    <div class="pillrow">
+      <span class="pill">Enterprise SaaS · €620M ARR</span>
+      <span class="pill">D365 Sales + CPQ</span>
+      <span class="pill">Agentic redesign</span>
+      <span class="pill">ASC 606 in play</span>
+    </div>
+  </section>
+
+  <section class="slide">
+    <div class="eyebrow">The client</div>
+    <h2>Nexlara Technologies AG</h2>
+    <p class="lead">Frankfurt-headquartered enterprise software vendor — Cloud HCM, ERP, and Analytics — selling to mid-market and enterprise customers across five geographies.</p>
+    <div class="grid">
+      <div class="card"><div class="label">ARR (FY2024)</div><div class="value">~€620M</div></div>
+      <div class="card"><div class="label">FY2025 growth target</div><div class="value">+18% YoY (~€110M)</div></div>
+      <div class="card"><div class="label">Employees</div><div class="value">~8,400 globally</div></div>
+      <div class="card"><div class="label">Products</div><div class="value">HCM · ERP · Analytics</div></div>
+      <div class="card"><div class="label">Quoting platform</div><div class="value">D365 Sales + CPQ</div></div>
+      <div class="card"><div class="label">Geographies</div><div class="value">DACH · NA · Benelux · Nordics · ANZ</div></div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <div class="eyebrow">The problem</div>
+    <h2>The deal-approval process is costing revenue</h2>
+    <p class="lead">Leadership is aligned on one uncomfortable fact: deals take too long, half are rejected on first submission, and sellers spend more time navigating the approval machinery than closing customers.</p>
+    <ul class="clean" style="margin-top: 1.5rem; max-width: 75ch;">
+      <li><strong>Pricing and LEP errors</strong> — manual transcription from Excel to D365 CPQ, errors surface only at submit.</li>
+      <li><strong>The approval black box</strong> — no visibility on where a quote sits, why it was rejected, or what fixes it.</li>
+      <li><strong>Re-approval on any change</strong> — every modification restarts every check.</li>
+      <li><strong>Offline approvals and bypasses</strong> — decisions made on calls or Teams, never recorded.</li>
+      <li><strong>Quarter-end congestion</strong> — volume spikes, approvers overwhelmed, deals miss revenue recognition.</li>
+      <li><strong>ASC 606 gap</strong> — process designed for perpetual deals doesn't validate subscription/consumption revenue rules.</li>
+    </ul>
+  </section>
+
+  <section class="slide">
+    <div class="eyebrow">Today's flow</div>
+    <h2>From opportunity to approved quote</h2>
+    <ul class="clean" style="max-width: 75ch;">
+      <li><strong>Opportunity</strong> created in D365 CRM after qualification.</li>
+      <li><strong>Pricing indication</strong> — built in a custom Excel template, sent to customer in 24 hours.</li>
+      <li><strong>Quote creation</strong> in D365 CPQ — header fields, contract terms, SKU transcription.</li>
+      <li><strong>BOM configuration & phasing</strong> — Year-1 ACV must be ≥ 50% of total. Auto-attached AI units appear unbidden.</li>
+      <li><strong>T&Cs / MCCA</strong> — automated for corporate; field-by-field negotiation for enterprise.</li>
+      <li><strong>DHI flags</strong> — Deal Health Index throws blockers, warnings, info — often jargon-heavy, rarely actionable.</li>
+      <li><strong>Approval</strong> — black-box review by First Approver / Super Approver / MU CFO / Board.</li>
+      <li><strong>Rejection → resubmission</strong> — median deal goes through 1.8 cycles. All checks restart from zero.</li>
+    </ul>
+  </section>
+
+  <section class="slide">
+    <div class="eyebrow">Stakeholders</div>
+    <h2>Who's at the table</h2>
+    <div class="grid">
+      <div class="card"><h3>Account Executive (AE)</h3><p class="meta">Owns the customer; builds quotes; ultimately closes the deal.</p></div>
+      <div class="card"><h3>Contract Renewal Executive (CRE)</h3><p class="meta">Specialist on active renewals; prevents churn.</p></div>
+      <div class="card"><h3>Field Business Support (FBS)</h3><p class="meta">Commercial specialist assisting AEs on complex deals.</p></div>
+      <div class="card"><h3>First Approver</h3><p class="meta">First tier of the approval chain — one per market unit.</p></div>
+      <div class="card"><h3>Super Approver / MU CFO / Board</h3><p class="meta">Escalating authority for low-margin, non-standard, or high-value deals.</p></div>
+      <div class="card"><h3>GCF Manager</h3><p class="meta">Global Commercial Finance — orchestrates the function and escalations.</p></div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <div class="eyebrow">The numbers</div>
+    <h2>Where leadership wants to land</h2>
+    <p class="lead">Headline metrics from internal reporting. Part of your diagnosis: interrogate whether these targets are even the right ones.</p>
+    <table class="metrics">
+      <thead><tr><th>Metric</th><th>Current</th><th>Target</th></tr></thead>
+      <tbody>
+        <tr><td>Quote-to-approval cycle time</td><td class="cur">9.2 days</td><td class="tgt">4.0 days</td></tr>
+        <tr><td>First-pass approval rate</td><td class="cur">54%</td><td class="tgt">80%</td></tr>
+        <tr><td>Median re-submissions per quote</td><td class="cur">1.8</td><td class="tgt">0.5</td></tr>
+        <tr><td>Auto-approval rate</td><td class="cur">12%</td><td class="tgt">35%</td></tr>
+        <tr><td>AE time on quote admin per deal</td><td class="cur">6.4 hrs</td><td class="tgt">2.5 hrs</td></tr>
+        <tr><td>FBS cost per quote</td><td class="cur">€380</td><td class="tgt">€150</td></tr>
+        <tr><td>Approval bypass rate</td><td class="cur">3.4%</td><td class="tgt">&lt;1%</td></tr>
+        <tr><td>ARR lost to approval delay</td><td class="cur">~€25M / yr</td><td class="tgt">&lt;€5M / yr</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="slide">
+    <div class="eyebrow">Candidate directions</div>
+    <h2>Starting points — not a menu</h2>
+    <p class="lead">You may pursue any combination of these, or a direction not listed. Defend your choice.</p>
+    <div class="directions">
+      <div class="direction"><div class="tag">Direction A</div><h3>Intelligent quote preparation</h3><p>AI-assisted quoting inside D365 CPQ that surfaces LEP, DHI flags, phasing, and approval probability in real time.</p></div>
+      <div class="direction"><div class="tag">Direction B</div><h3>Approval process reimagination</h3><p>ML-powered auto-approval, structured approver-AE channels, dynamic routing, capturing offline approvals.</p></div>
+      <div class="direction"><div class="tag">Direction C</div><h3>Renewal churn recovery</h3><p>Renewal-specific intelligence — identify at-risk renewals early, guide CREs on re-pricing and T&Cs.</p></div>
+      <div class="direction"><div class="tag">Direction D</div><h3>Deal health automation</h3><p>Replace static DHI flags with a dynamic, contextual, actionable compliance advisor.</p></div>
+      <div class="direction"><div class="tag">Direction E</div><h3>Growth strategy optimisation</h3><p>Direct AE/CRE effort toward the highest-probability slice of the €110M ARR target.</p></div>
+      <div class="direction"><div class="tag">Direction F</div><h3>Pre-approved configuration catalogue</h3><p>Curated, pre-validated deal bundles that auto-approve below a threshold — never touch a human.</p></div>
+      <div class="direction"><div class="tag">Direction G</div><h3>Supporting tool consolidation</h3><p>Retire or absorb Pricing App, DMT, ServiceNow, and AskQ2C into a native D365 experience.</p></div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <div class="eyebrow">Non-negotiables</div>
+    <h2>Constraints to design around</h2>
+    <ul class="clean" style="max-width: 75ch;">
+      <li><strong>Delegation of Authority (DoA)</strong> is non-negotiable above defined thresholds. Redesign <em>how</em> approvals work — not whether they exist.</li>
+      <li><strong>D365 CPQ remains the system of record.</strong> Your solution writes back to or operates within it.</li>
+      <li><strong>ASC 606 compliance is mandatory</strong> — particularly for Subscription+Overage and Consumption deals where revenue can differ materially from contracted value.</li>
+      <li><strong>License model transition</strong> — 80% perpetual today, 80% recurring in five years. Solutions that entrench perpetual workflows won't be approved.</li>
+      <li><strong>Compliance and audit traceability</strong> — every decision, bypass, waiver, and flag resolution logged with actor, timestamp, rationale.</li>
+      <li><strong>Seller experience matters.</strong> A solution AEs won't adopt won't deliver value.</li>
+    </ul>
+  </section>
+
+  <section class="slide">
+    <div class="eyebrow">Your mission</div>
+    <h2>By end of day, your team will…</h2>
+    <ul class="clean" style="max-width: 75ch;">
+      <li><strong>Diagnose the current state</strong> using the data — identify the highest-impact failure points and quantify the cost.</li>
+      <li><strong>Reimagine the process</strong> — design a future-state deal approval flow. Open brief; not limited to incremental fixes.</li>
+      <li><strong>Build a working prototype</strong> of the highest-value slice on the synthetic data. Runnable, not a mockup.</li>
+      <li><strong>Build the business case</strong> — investment, run cost, value, payback, sensitivity.</li>
+      <li><strong>Run at least two targeted demos</strong> with the personas during the day — every clarification after your 3 free sessions costs a demo.</li>
+    </ul>
+  </section>
+
+  <section class="slide">
+    <div class="eyebrow">Deliverables</div>
+    <h2>What you walk in with at end of day</h2>
+    <div class="grid">
+      <div class="card"><h3>Current-state diagnosis</h3><p class="meta">What's broken, where, what it costs. Show your prioritisation reasoning and derived metrics.</p></div>
+      <div class="card"><h3>Future-state process design</h3><p class="meta">Swim-lane or narrative. Which DoA tiers remain. What triggers auto-approval.</p></div>
+      <div class="card"><h3>Agentic architecture</h3><p class="meta">Components, data flows, D365 integrations, HITL points, failure modes. Phase 1 credibly delivered in 90 days.</p></div>
+      <div class="card"><h3>Working prototype</h3><p class="meta">Runs on the provided datasets — not hardcoded placeholders. Demoed to at least one persona.</p></div>
+      <div class="card"><h3>Adoption + workforce plan</h3><p class="meta">Early adopters, change mechanism, FBS impact, day-90 ownership, agent guardrails.</p></div>
+      <div class="card"><h3>Business case + pitch deck</h3><p class="meta">Investment, ROI, growth enablement, risk-adjusted view. 5–7 slides.</p></div>
+    </div>
+  </section>
+
+  <section class="slide cover">
+    <div class="eyebrow">Next steps</div>
+    <h2>Read the full brief, then start designing</h2>
+    <p class="lead">This intro is the high-level frame. The participant brief has the depth — DHI flag mechanics, persona detail, the ML approval score, clarification rules, and the appendix data pack.</p>
+    <a class="footer-link" href="participant-brief.md">📄 Open the full participant brief →</a>
+    <p class="meta" style="margin-top: 2rem;">Good luck. Defend your choices. Be specific about what you would build — and what you would not.</p>
+  </section>
+
+</div>
+
+<div class="nav">Slide <span class="count" id="cur">1</span> / <span id="tot">1</span></div>
+<div class="hint">↑ ↓ to navigate · scroll to browse</div>
+
+<script>
+  const deck = document.getElementById('deck');
+  const slides = deck.querySelectorAll('.slide');
+  document.getElementById('tot').textContent = slides.length;
+
+  function currentSlide() {
+    const top = deck.scrollTop;
+    const h = window.innerHeight;
+    return Math.min(slides.length - 1, Math.round(top / h));
+  }
+  function update() {
+    document.getElementById('cur').textContent = currentSlide() + 1;
+  }
+  function go(delta) {
+    const next = Math.max(0, Math.min(slides.length - 1, currentSlide() + delta));
+    slides[next].scrollIntoView({ behavior: 'smooth' });
+  }
+  deck.addEventListener('scroll', update);
+  document.addEventListener('keydown', (e) => {
+    if (['ArrowDown','PageDown',' '].includes(e.key)) { e.preventDefault(); go(1); }
+    if (['ArrowUp','PageUp'].includes(e.key)) { e.preventDefault(); go(-1); }
+    if (e.key === 'Home') { e.preventDefault(); slides[0].scrollIntoView({behavior:'smooth'}); }
+    if (e.key === 'End') { e.preventDefault(); slides[slides.length-1].scrollIntoView({behavior:'smooth'}); }
+  });
+  update();
+</script>
+</body>
+</html>

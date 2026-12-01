@@ -1,33 +1,35 @@
+"""Entry point and router. Renewals is the default page; out-of-scope motions are shown greyed out.
+
+Run: .venv/Scripts/streamlit run app/Home.py
+"""
 import ui_common as ui  # noqa: I001  (sets sys.path)
 import streamlit as st
 
-from nexlara.config import get_settings
-from nexlara.data.repo import get_repo
+st.set_page_config(page_title="Nexlara · Renewals", page_icon="🔁", layout="wide")
 
-ui.page_setup("Quote Draft Assistant", "🧾")
-actor, model = ui.sidebar()
+PAGES = {
+    "renewals": st.Page("renewals_page.py", title="Renewals", icon="🔁", default=True),
+    "quote": st.Page("pages/1_Quote_Draft.py", title="Quote Draft", icon="🧾", url_path="quote_draft"),
+    "trace": st.Page("pages/2_Trace_Audit.py", title="Audit Trace", icon="🔎", url_path="audit_trace"),
+    "evals": st.Page("pages/3_Evals.py", title="Evals", icon="📊", url_path="evals"),
+    "rules": st.Page("pages/4_Rules.py", title="Rules", icon="📏", url_path="rules"),
+}
+OUT_OF_SCOPE = ["New Deals", "Upsell", "Cross-sell"]
 
-st.title("🧾 Nexlara Quote Draft Assistant")
-st.caption("POC · Microsoft Agent Framework · Azure AI Foundry · deterministic Rules Service · full audit trail")
+page = st.navigation(list(PAGES.values()), position="hidden")
 
-st.markdown("""
-**From Excel to an agent that drafts, validates and explains** - before the quote ever reaches an approver.
+with st.sidebar:
+    st.markdown("### Nexlara")
+    for p in PAGES.values():
+        st.page_link(p)
+    for name in OUT_OF_SCOPE:
+        st.markdown(f'<div class="nx-disabled" title="Out of scope for this POC: Renewals only">🚫 {name}</div>',
+                    unsafe_allow_html=True)
+    st.caption("Out of scope for this POC: Renewals only")
+    st.divider()
 
-| Page | What it shows |
-|---|---|
-| **1 · Quote Draft** | The AE/CRE enters deal data (or describes it in plain language). The Orchestrator routes to the **New Deal agent** (Net New / Upsell / Cross-sell) or the **Renewal agent** (Renewal / Restructure), which builds the draft, validates it with the Rules Service and proposes fixes. The seller accepts/rejects each fix and makes the final decision. |
-| **2 · Trace & Audit** | Every run, agent step, LLM call, tool call, rule evaluation, decision and human action - with unique IDs, parent links, rationale and a tamper-evident hash chain. |
-| **3 · Evals** | Replays all historical quotes: historical outcome vs. assistant outcome, the minimal changes needed to pass every rule, and the value KPIs. |
-| **4 · Rules** | The consolidated, versioned rule sets (CPQ + Pricing App + DMT + DHI + Legal + ASC 606 + DoA) and their diff. |
-""")
+st.html("""<style>
+.nx-disabled { color:#9aa0ae; padding:.35rem .5rem; cursor:not-allowed; font-size:.95rem; }
+</style>""")
 
-repo = get_repo()
-s = get_settings()
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("Opportunities", len(repo.opportunities))
-c2.metric("Historical quotes", len(repo.quotes))
-c3.metric("Catalogue SKUs", len(repo.catalogue))
-c4.metric("Default model", s.llm_default_model)
-
-st.subheader("Baseline KPIs (internal reporting)")
-st.dataframe(repo.t["kpis"], hide_index=True, width="stretch")
+page.run()

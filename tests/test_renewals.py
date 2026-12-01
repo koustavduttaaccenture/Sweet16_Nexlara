@@ -79,3 +79,15 @@ def test_band_shares_match_the_stated_methodology():
     res = load_renewals(get_repo(), AS_OF)
     print(collections.Counter(o.adoption_level for o in res.opps), collections.Counter(o.engagement_level for o in res.opps))
     assert all(o.adoption_level and o.engagement_level and o.risk_level for o in res.opps)
+
+
+def test_next_action_derivation():
+    from nexlara.renewals.next_action import derive_next_action as d
+    assert d("Qualification", None).action_type == "start_requote"
+    assert d("Proposal", "Draft").action_type == "continue_requote"
+    assert d("Proposal", "Rejected").action_type == "continue_requote"
+    assert d("Approval", "Submitted").action_type == "track_approval"
+    assert d("Approval", "Approved").action_type == "send_contract"
+    assert d("Closed Won", "Approved").action_type == "closed" and not d("Closed Lost", None).clickable
+    assert d("Qualification", None, has_local_draft=True).action_type == "continue_requote"
+    assert d("Approval", "Approved", contract_sent=True).action_type == "closed"

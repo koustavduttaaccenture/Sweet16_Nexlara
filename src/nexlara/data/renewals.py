@@ -46,6 +46,8 @@ class RenewalOpp(BaseModel):
     previous_renewal_outcome: str | None = None
     prior_quote_id: str | None = None            # last APPROVED quote on the opportunity, if any
     latest_quote_id: str | None = None
+    latest_quote_status: str | None = None
+    primary_approver: str | None = None          # first_approver_id on the latest quote (seed; see config/approvers.csv)
     other_contracts: int = 0                     # extra risk-file rows for the same account
     match_quality: str = "none"                  # exact | normalised | none
     link_source: str = ""                        # why the opportunity is in the list
@@ -116,6 +118,7 @@ def load_renewals(repo: D365Repository, as_of: date) -> RenewalsResult:
         quotes = repo.quotes_for_opp(o["opp_id"])
         latest = repo.latest_quote_for_opp(o["opp_id"]) if len(quotes) else None
         prior = quotes[quotes.quote_status == "Approved"]
+        latest_row = repo.quote_row(latest) if latest else None
         products: list[str] = sorted({l.product_family for l in repo.bom_lines(latest)}) if latest else []
         score = float(contract["renewal_risk_score"]) if contract and contract.get("renewal_risk_score") is not None else None
         out.append(RenewalOpp(
@@ -135,7 +138,8 @@ def load_renewals(repo: D365Repository, as_of: date) -> RenewalsResult:
             competitive_threat=bool(contract["competitive_threat_flag"]) if contract else None,
             previous_renewal_outcome=contract.get("previous_renewal_outcome") if contract else None,
             prior_quote_id=prior.sort_values("quote_version").iloc[-1]["quote_id"] if len(prior) else None,
-            latest_quote_id=latest, other_contracts=others, match_quality=quality,
+            latest_quote_id=latest, latest_quote_status=latest_row["quote_status"] if latest_row else None,
+            primary_approver=latest_row.get("first_approver_id") if latest_row else None, other_contracts=others, match_quality=quality,
             link_source="deal_motion=Renewal" if is_motion else "expiring contract in renewal_risk_signals"))
     flt = {"source": "opportunity_pipeline.csv", "deal_motion": RENEWAL_MOTION,
            "plus": "opportunities whose account has a row in renewal_risk_signals.csv",

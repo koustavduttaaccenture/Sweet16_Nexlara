@@ -27,7 +27,10 @@ APPROVER_ROLES = {"APPR-010": "First Approver", "MUCFO-001": "MU CFO", "BOARD-00
 
 
 def page_setup(title: str, icon: str = "📄"):
-    st.set_page_config(page_title=f"Nexlara · {title}", page_icon=icon, layout="wide")
+    try:  # the router (Home.py) already set the config; a page may not set it a second time
+        st.set_page_config(page_title=f"Nexlara · {title}", page_icon=icon, layout="wide")
+    except st.errors.StreamlitAPIException:
+        pass
 
 
 def sidebar() -> tuple[str, str]:

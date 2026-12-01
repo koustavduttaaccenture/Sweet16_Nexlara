@@ -57,14 +57,14 @@ After pulling changes that touch `pyproject.toml`, run `pip install -e ".[dev]"`
 | `LLM_ALT_MODEL` | `gpt-5.2-1` | Alternative, selectable in the sidebar |
 | `AZURE_FOUNDRY_RESOURCE` / `AZURE_FOUNDRY_API_KEY` | | Foundry resource name and key |
 | `AZURE_FOUNDRY_ANTHROPIC_BASE_URL` / `AZURE_FOUNDRY_OPENAI_BASE_URL` | derived | Optional explicit endpoints |
-| `RULESET_VERSION` | `1.2.0` | Active rule set |
+| `RULESET_VERSION` | `1.3.0` | Active rule set |
 
 Claude models go through `agent_framework.anthropic.AnthropicFoundryClient`. GPT models go through `agent_framework.openai.OpenAIChatCompletionClient` on the Foundry `/openai/v1/` endpoint.
 
 ## Layout
 
 ```
-rules/rules_v1.0.0.yaml … rules_v1.2.0.yaml   versioned, immutable rule sets (v1.2.0 = stakeholder answers)
+rules/rules_v1.0.0.yaml … rules_v1.3.0.yaml   versioned, immutable rule sets (v1.3.0 = revised stakeholder answers)
 src/nexlara/
   config.py, models.py, llm.py
   data/repo.py            mock D365 repository (CSV) + historical quote rebuild
@@ -90,17 +90,19 @@ tests/                    pytest (rules golden tests, audit chain, agent wiring 
 5. **Evals:** run the replay, then open a rejected quote to see the minimal fixes, the LLM explanation and the AE decision.
 
 ## Business answers
-The stakeholder Q&A is in [docs-oryginal/business-answers.md](docs-oryginal/business-answers.md), and its decisions D1–D14 are encoded in `rules_v1.2.0.yaml`:
-- Auto-approval capped at €250k, in **shadow mode** until CFO sign-off.
-- Human-review triggers: high-risk customer, discount beyond band, term or billing change, uncapped overage, consumption renewal.
+How to use the business pages (Quote Draft, renewals, Trace & Audit, Evals, Rules): [docs/user-guide.md](docs/user-guide.md).
+
+The stakeholder Q&A is in [docs-oryginal/business-answers.md](docs-oryginal/business-answers.md). The decisions derived from it (D1–D15) and the open points are in [docs/business-decisions.md](docs/business-decisions.md), and they are encoded in `rules_v1.3.0.yaml`:
+- Auto-approval in **shadow mode** until CFO sign-off. Conditions: no Blocker flags, a value threshold (€250k, our assumption), standard terms, an ASC 606 check, and a Corporate pre-approved catalogue within discount bands.
+- Only a waived Blocker forces human review. The v1.2.0 triggers (high-risk customer, term or billing change, uncapped overage, consumption renewal) are no longer business-sourced and are open points.
 - ASC 606: SSP is required on every subscription/consumption line, and a variable consideration estimate is required for overage/usage.
 - Blocker waivers only by an approver at the DoA tier, with a rationale.
-- Post-approval changes: only typos and contacts skip re-approval. Close date does not.
+- Post-approval changes: every new revision goes back into the approval chain. No field is administrative.
 - Stale catalogue prices are caught before submit.
 
 ## Assumptions (visible in the Rules tab)
 - **Phasing:** v1.0.0 applies the brief literally (Year-1 ≥ 50% of total contract value). v1.1.0 and later measure against annualised value; the literal rule fails every flat 3-year deal.
-- **v1.2.0 open points:** the high-risk threshold (risk score ≥ 0.7), the post-audit sample rate (10%), applying the variable-consideration rule to Consumption, "billing change" approximated by a license-model change or a ramp (CPQ has no billing field), and the mandated approvals per DoA tier (1/2/3).
+- **v1.3.0 open points:** see [docs/business-decisions.md](docs/business-decisions.md): the auto-approval value threshold (€250k), administrative fields after approval, the dropped v1.2.0 human-review triggers, the post-audit sample rate (10%), applying the variable-consideration rule to Consumption, and the mandated approvals per DoA tier (1/2/3).
 - **Thresholds:** DoA ACV bands (≥ €1M MU CFO, ≥ €2.5M Board) and the auto-approval cap (€250k, Corporate, Standard T&C, catalogue-only, within bands) are not given in the brief.
 - **Policy evidence:** SoW, bypass documentation, maintenance rate, subcontractor rate and allocation schedule have no data columns. For historical quotes they are derived from unresolved DHI flags.
 - **Permissions:** none in the POC. The actor is chosen in the sidebar and recorded on every event.

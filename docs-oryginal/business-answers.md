@@ -1,225 +1,183 @@
-# Business Q&A: answers from Nexlara stakeholders
-
-These are cleaned-up meeting notes from the stakeholder Q&A round. The raw paste was in `tmp.md`. The answers
-below are the **source of truth** for the business rules in this POC. Where the code implements an answer, the
-"Implementation" line names the rule id or module.
-
-**Stakeholders** (roles from `participant-brief.md`):
-
-| Person | Role |
-|---|---|
-| Sasha Lindqvist | Chief Revenue Officer (CRO) |
-| Priya Nair | VP Commercial Finance |
-| Mia Hoffmann | GCF Manager, DACH |
-| James Kaur | Head of CX Transformation |
-| Lars Brandt | Senior AE, Enterprise |
-
-> Attribution: the raw notes put the speaker name before each question. Two entries had no name, and their
-> speakers are inferred from context and marked *(inferred)*.
-
+---
+title: Clarification Q&A for Nexlara Stakeholders
+tags: [nexlara, clarification-qa]
+source: Clarification_Q_and_A_for_Nexlara_Stakeholders.docx
+created: 2026-12-01
 ---
 
-## 1. Auto-approval, re-approval and accountability
+# Clarification Q&A for Nexlara Stakeholders
 
-### 1.1 Auto-approval proposal for renewals (Mia Hoffmann, *inferred*)
+## Context
 
-**Question.** About 70% of renewal quotes are under €500K with standard terms, but only 20% are clean enough
-to auto-approve today. The proposal:
-- **Auto-approve:** renewals under €500K with standard terms, priced at or above the price floor, within the
-  standard discount band, SSP documented, and no open Blocker flags.
-- **Always reviewed by a person:** high-risk customers, discounts beyond the standard band, and changes to
-  billing or contract length.
-- **No re-approval:** administrative fixes after approval (typos, contact details, close date), with the
-  system logging who changed what, when and why.
+Three free sessions are available; each further one costs a demo. These questions are things the data cannot answer. Figures come from a first-pass read-only profile of data/ (small samples, so treat as leads).
 
-Alternative wording: "no price change beyond the standard uplift and no open compliance flags".
+## Mia Hoffmann (GCF Manager) or Priya Nair (VP Commercial Finance)
 
-**Answer.**
-- The structure is right, and sizing it from the data is good. It is within policy in principle. The Board sets
-  the DoA and GCF can't move it, but auto-approval for low-risk deals inside a tier is open for discussion.
-- **Threshold.** The number under discussion is closer to **€250K**, not €500K, and the **CFO has not signed off**
-  even on €250K. A €500K threshold needs evidence and a quantified downside for when the system is wrong.
-- **Wording.** Use the first wording. "SSP documented and no open Blocker flags" can be audited. "No open
-  compliance flags" is too vague.
-- **Add** an **ASC 606 check at configuration time**.
-- **Add to the human list:** **uncapped overage** and **consumption renewals**.
-- **Close date is NOT an admin fix.** It can move a deal across a quarter and change revenue recognition. Typos
-  and contact details are admin fixes. Anything touching **price, quantity, terms or billing** needs
-  re-approval.
-- **Audit.** Keep a record of every auto-approval (actor, timestamp, rationale), and have a person check a
-  **sample** of them.
-- **Open question back to us:** who is accountable when an auto-approval is wrong?
+*Goal: reconcile the numbers and understand how the rules work.*
 
-*Coach feedback:* a concrete, data-sized proposal to the right persona, but the €500K threshold was not justified.
+### Q: Which numbers are right? The brief says first-pass approval is 54%, but in the data only 11 of 33 decided v1 quotes were approved (33%). Is the 54% measured differently, for example per opportunity, per deal, or after removing drafts and withdrawals? Which definition should we use?
 
-### 1.2 Approvals per revision as a KPI; zero-touch deals (Sasha Lindqvist)
+**Answered by:** Mia Hoffmann
 
-**Answer.**
-- Nobody has defined this KPI, and Sasha is open to a definition. The industry median is about **1.3** approvals
-  per revision and the top quartile is **1.0**.
-- Zero human approvals for some deals is being discussed internally, but **the CFO has not signed off on the
-  governance, so don't assume it**.
-- The conditions under discussion are: **no Blocker flags, a value threshold, standard terms, and an ASC 606 check**.
-- If we propose a target, we must say how it is measured and what happens when it is wrong.
+Good catch, and I can't promise they're measured the same way. The 54% comes from GCF Ops reporting for FY24 across the whole book. Your extract is a sample, and counting every quote version, including ones still in flight or withdrawn, will give you a lower figure. State your own definition, for example first submission of the main quote per opportunity, decided quotes only. Show it next to the 54% and be explicit about what you excluded.
 
-### 1.3 DoA and revisions (Mia Hoffmann)
+### Q: The ML approval score. The brief says about 80% accuracy. On this data it is right 45% of the time, and a high score doesn't predict approval. Was it trained on a different population, or does it measure something else?
 
-**Answer.**
-- The Board sets the DoA tiers and GCF can't change them.
-- **Every new revision goes back into the approval chain.**
-- Not every approval in the chain is a mandated tier. Some are habit: an approver who wants to see the quote
-  again, or one who is unhappy about a flag.
-- Suggested analysis: compare the approval events per revision with the DoA tier required for the deal value.
-  The difference is the share of approvals that are habit rather than mandate.
+**Answered by:** Mia Hoffmann
+**Quality:** Tested the headline accuracy against the data
+**Sentiment:** 😀 Impressed
 
-### 1.4 Blocker waivers (Priya Nair)
+I don't own the model, data science does, so I can't tell you what it was trained on. What I can tell you is that it's advisory only and most AEs ignore it. Some have learned that above about 0.7 it usually gets through, but nobody can say why. Before you build on it, ask what happens when it's wrong. For the technical side, James is the person to ask.
 
-**Answer.**
-- Blockers **can be waived, but never casually**. Only the **approver with authority at that tier** can waive
-  one, and the system must record **actor, timestamp and rationale**.
-- A documented waiver is legitimate.
-- An approval where the flag was **never recorded as waived** is a **bypass**.
-- Priya can't say which of the 13 approved quotes with Blocker flags were waivers and which were bypasses.
+### Q: What happens to the DoA when a quote is revised? How many approvals does one revision need, and which of those are mandated DoA tiers versus habit?
 
----
+**Answered by:** Mia Hoffmann
+**Quality:** Sharp split of mandated vs habit; no data evidence yet
+**Sentiment:** 😀 Impressed
 
-## 2. ASC 606 (Priya Nair)
+The DoA tiers are set by the Board and I can't change them. Every new revision goes back into the chain. Not every approval in that chain is a mandated tier. Some are an approver who wants to see it again, or one who's unhappy about a flag. I can't split it for you offhand. Your approval events show who approved each revision, so compare that against the tier for the deal value. That's the analysis I'd do.
 
-**Question.** What is the minimum SSP and variable-consideration evidence? 20 of 66 SKUs have no published SSP.
-Is that a gap, or are those SKUs exempt?
+### Q: When can a Blocker flag be waived? 13 quotes with Blocker flags were approved. Who can waive one, and is that legitimate or an offline bypass?
 
-**Answer.**
-- It is **a gap, not an exemption**.
-- Subscription and consumption quotes need **SSP documented for each performance obligation**.
-- Overage needs a **variable consideration estimate, constrained at inception**.
-- CPQ enforces neither today. The auditors flagged this, and the CFO wants a proposal **by end of FY2025**.
-- Quotes built on SKUs with no published SSP **cannot be shown to be compliant**.
-- A team that validates this **at configuration time** earns real credibility.
+**Answered by:** Priya Nair
+**Quality:** Specific count, separates waiver from bypass; hits trigger
 
----
+Blockers can be waived, but never casually. The approver with authority at that tier does it, and the system needs actor, timestamp and rationale. A documented waiver is legitimate. An approval where the flag was never recorded as waived is a different thing, and I'd call it a bypass. From a sample I can't tell you which of your 13 were which. Let me check what I can share.
 
-## 3. Data quality and numbers
+> [!note] Pending
+> Response ends with "Let me check what I can share" — flagged in Open items below.
 
-### 3.1 DATA_ERROR rejections (Mia Hoffmann)
-- DATA_ERROR means prices, quantities or entitlement details that don't match the system of record. It is the
-  top rejection reason (11 of 49).
-- The cause is **both** missing validation and transcription. CPQ doesn't validate against the Pricing App or the
-  entitlements, so a stale price from an Excel template goes straight through, and so does a typo. AEs re-key
-  everything by hand.
-- The fix is **catching it before submit**, not at the approver's desk.
+### Q: Data errors. DATA_ERROR is the top rejection reason (11 of 49). What does it cover, and is it a CPQ validation gap, a transcription mistake, or both?
 
-### 3.2 Pipeline ACV vs quote ACV (James Kaur)
-- `estimated_acv_eur` in the pipeline is 3–5 times the BOM ACV. **Neither number is audited.**
-- The CRM estimate is the rep's number from when the opportunity was created. It is often a total or multi-year
-  figure.
-- The BOM is what has actually been configured. BOM data syncs to CRM **in batches every 6 hours**, so the two can
-  drift.
-- **For a configured quote, trust the BOM. For early pipeline, use the estimate.**
-- A 3–5× gap is itself a finding. Check the contract years, and whether the estimate is annual or total.
+**Answered by:** Mia Hoffmann
+**Quality:** Good split, but partly answerable from the data
+**Sentiment:** 😀 Impressed
 
-### 3.3 License mix (James Kaur)
-- The brief's "80% perpetual" is the share of **software revenue** in the FY24 finance numbers.
-- The data extract is a snapshot of **quotes in flight**, weighted to what is being sold now. ACV and recognised
-  revenue are different measures.
-- Neither number is wrong. Don't use the extract to restate the company's mix. **State which number we use and why.**
+Honestly, both. It's prices, quantities or entitlement details that don't match the system of record. CPQ doesn't validate against the Pricing App or the entitlements, so a stale price from an Excel template goes straight through, and so does a typo. AEs re-key everything by hand, so it's partly transcription and partly missing validation. The fix is catching it before submit, not at the approver's desk.
 
-### 3.4 First-pass approval rate definition (Mia Hoffmann)
-- The 54% comes from GCF Ops reporting for FY24 across the whole book. The extract is a sample, and counting
-  every version (including in-flight and withdrawn quotes) gives a lower number: 11 of 33 decided v1 quotes,
-  or 33%.
-- **Define our own measure**, for example "first submission of the main quote per opportunity, decided quotes
-  only". Show it next to the 54%, and be explicit about what is excluded.
+### Q: ASC 606. What is the minimum SSP and variable-consideration evidence a subscription or consumption quote needs to pass? 20 of 66 SKUs have no published SSP. Is that a gap, or are those SKUs exempt?
 
-### 3.5 ML approval score (Mia Hoffmann)
-- Data Science owns the model, and Mia doesn't know what it was trained on. It is **advisory only**, and most
-  AEs ignore it.
-- Some AEs have learned that a score above ~0.7 usually gets through, but nobody can say why.
-- On this data it is right only 45% of the time. Ask "what happens when it's wrong" before building on it. James
-  Kaur owns the technical side.
+**Answered by:** Priya Nair
+**Quality:** Right persona, data-grounded, hits ASC 606 pressure point
+**Sentiment:** 🙂 Positive
 
-### 3.6 €25M loss and 4.1% renewal churn (Sasha Lindqvist)
-- Both are **unaudited management estimates**. They bundle delayed closes, deals lost to a competitor while
-  approval was pending, and renewals that shrank.
-- Sasha's priority is **speed and win rate**. Renewals are the number Sasha can most clearly bank, so we must
-  show the mechanism.
+It's a gap, not an exemption. For subscription and consumption you need SSP documented for each performance obligation, and for overage you need a variable consideration estimate that's constrained at inception. Today CPQ enforces neither. The auditors flagged it, and the CFO has asked us for a proposal by end of FY2025. If those SKUs have no published SSP, quotes built on them can't be shown to be compliant. A team that validates this at configuration time earns real credibility with me.
 
----
+## Lars Brandt (Senior AE)
 
-## 4. Seller experience (Lars Brandt)
+*Goal: seller reality and adoption.*
 
-### 4.1 Trust in an AI that predicts approval (*inferred*: Lars Brandt)
-- Approvers who know the AE phone before deciding. Approvers who don't often reject without a call.
-- To earn trust, the AI must **say why in plain words before submit**, **show when it is unsure**, and **not be
-  used to monitor the seller**.
-- If the AI is wrong and the deal is lost, who is accountable? "I already ignore three tools."
+### Q: Which rejection reasons do you see most and consider avoidable? Do you see them before you submit?
 
-### 4.2 DHI flags
-- Today Lars asks a colleague. The flag text is written by engineers for engineers.
-- Wanted: **plain language**, **what to change in the quote to clear the flag**, and **whether it usually gets
-  through anyway**. "Don't make me read a policy code."
+**Answered by:** Lars Brandt
 
-### 4.3 Rejection reasons
-- Mostly data errors and pricing: a stale price from Excel, a line CPQ added that the AE didn't see, a flag the AE
-  didn't understand. Most are avoidable.
-- AEs mostly **see them after submit**, while the customer is waiting.
+Data errors and pricing issues, mainly. Most are avoidable: a stale price from my Excel, a line CPQ added that I didn't see, a flag I didn't understand. And no, I mostly see them after I submit. That's the problem. By then the customer is waiting.
 
-### 4.4 Pre-approved catalogue
-- **Corporate: yes.** Corporate deals mostly use standard packages anyway.
-- **Enterprise** sellers won't give up three things: discount flexibility on large deals, phasing and ramp, and
-  non-standard bundles for strategic customers.
-- Acceptable if the catalogue covers the easy deals and there is a **fast route outside it**. "If it blocks me,
-  I'll go around it."
+### Q: How do you currently resolve a DHI flag, and what would a useful explanation look like?
 
-### 4.5 Incentives (compensation file is restricted)
-- Commission is paid **on booking**, with an accelerator above 100% of quota. Timing matters a lot to the seller.
-- Some AEs build very clean, minimal quotes **to hit auto-approval**.
-- Some attach Analytics to renewals when a SPIFF is on.
+**Answered by:** Lars Brandt
+**Quality:** Useful but generic; no hypothesis behind it
+**Sentiment:** 😐 Neutral
 
-### 4.6 Offline approvals and bypasses
-- They happen: a quick call to the right person when the clock is running and the approver isn't answering. No
-  names given ("let me check what I can share").
+I ask a colleague. The flag text is written by engineers for engineers. What would help: plain language, tell me what to change in the quote to clear it, and tell me whether it usually gets through anyway. Don't make me read a policy code.
 
----
+### Q: Where do offline approvals and bypasses happen, and why do sellers use them?
 
-## 5. Strategy (Sasha Lindqvist)
+**Answered by:** Lars Brandt
+**Quality:** Direct probe into bypasses; triggers the restricted log
+**Sentiment:** 🙂 Positive
 
-- **Future of approval (2027):** a customer who waits days for a quote is talking to a competitor. Most simple
-  deals should need no human, and people should spend their time on complex deals. *(Coach: open question with
-  no grounding; better suited to the coach round.)*
-- **Phase 1 funding in 90 days:** three things would convince Sasha: visibly working on real data in the
-  **DACH pilot**, a number for **recovered ARR**, and **sellers using it without being told to**. Phase 1 has
-  **€2.5M provisional** funding. Sasha won't pick between quote preparation, deal health and renewals: fund
-  whichever has the clearest mechanism to revenue. Sasha also asks: €2.5M vs ten more AEs?
+It happens. I'm not going to tell you who does what. The pattern is a quick call to the right person when the clock is running and the approver isn't answering. Let me check what I can share.
 
----
+> [!note] Pending
+> Response ends with "Let me check what I can share" — flagged in Open items below.
 
-## 6. Decisions applied in the POC (ruleset v1.2.0)
+### Q: Would you accept a pre-approved catalogue? Which deals could use one, and which negotiation levers would you refuse to give up?
 
-| # | Business answer | Implementation |
-|---|---|---|
-| D1 | Auto-approval threshold ~€250K; CFO not signed off, so don't assume zero-touch | `auto_approval.max_acv_eur: 250000`, `mode: shadow`: eligibility is computed, logged and sampled, but the quote still goes to the DoA tier |
-| D2 | Conditions: no Blocker, value threshold, standard terms, within discount band, SSP documented, ASC 606 check | `route_approval` checks in `rules/engine.py`. Renewals have their own track (`auto_approval.renewals`) |
-| D3 | Human list: high-risk customer, discount beyond band, billing/term change, uncapped overage, consumption renewal | `auto_approval.human_review_triggers`: each trigger is listed in the routing reasons |
-| D4 | SSP is required for every subscription/consumption performance obligation; no exemptions | R-606-001 now also covers `Subscription`. Drafts mark SSP as documented only if it is published |
-| D5 | Overage needs a constrained variable consideration estimate at inception | New Blocker **R-606-003**: evidence only a human can set (`variable_consideration_estimate`) |
-| D6 | Close date is not admin; price/qty/terms/billing need re-approval; typos/contacts don't | `post_approval_changes` in the YAML + `classify_amendment()` + `hitl_amend_after_approval()` |
-| D7 | Every auto-approval is audited (actor, timestamp, rationale) and a sample is checked by a person | `AUTO-APPROVAL` decision event with a deterministic `post_audit_sample` flag, `hitl_review_auto_approval()`, and a review queue in the Trace page |
-| D8 | Blocker waiver only by an approver at the required tier, with actor + timestamp + rationale; unrecorded = bypass | `Waiver` model, `hitl_waive_blocker()` (authority check), waived blockers listed separately. Replay splits "approved despite blockers" into waived and bypass |
-| D9 | DATA_ERROR: catch price mismatches against the system of record before submit | New Blocker **R-DATA-004** (list price/LEP must match the catalogue) |
-| D10 | Trust BOM over CRM estimate; a 3–5× gap is a finding | New Info rule **R-DATA-003** (BOM vs CRM estimate; says whether the estimate looks like a total) |
-| D11 | Plain language, what to change, does it usually pass anyway, show uncertainty | Prompts lead with plain language. Report shows the historical pass-through rate per flag and marks assumption-based rules |
-| D12 | First-pass rate: define our own measure, show it next to the 54% | Evals: "first decided submission per opportunity" measure next to the reported 54%, with exclusions listed |
-| D13 | Approvals per revision: mandated (DoA) vs habit | Evals: approvals per revision vs DoA-mandated approvals; benchmark 1.3 median / 1.0 top quartile |
-| D14 | ML score is advisory, 45% accurate | Not used by any rule. Evals report its accuracy |
+**Answered by:** Lars Brandt
 
-## 7. Open questions still owned by the business
+For corporate deals, yes. We mostly use standard packages anyway. Enterprise is different. I'd refuse to lose discount flexibility on large deals, phasing and ramp, and the ability to bundle something non-standard for a strategic customer. If the catalogue covers the easy stuff and I can still go outside it by a fast route, I'm in. If it blocks me, I'll go around it.
 
-1. **Accountability** for a wrong auto-approval (the system owner, GCF, or the approver of the tier?).
-2. **CFO sign-off** on the auto-approval governance and threshold. Until then auto-approval runs in shadow mode.
-3. **High-risk customer threshold**: we assume `renewal_risk_score >= 0.7` (to be confirmed).
-4. **Post-audit sample rate**: we assume 10% (to be confirmed).
-5. **Billing data**: CPQ has no billing-frequency field. "Billing change" is approximated by a license-model
-   change or a non-flat ramp.
-6. **Perpetual SSP**: the minimum evidence was stated for subscription/consumption. Do perpetual SKUs without a
-   published SSP also need one?
-7. **Entitlement checks** (DATA_ERROR) need an entitlement source that the extract does not have.
+### Q: How do commission timing and SPIFFs change how you behave on a quote? (Relevant because the compensation file is restricted.)
+
+**Answered by:** Lars Brandt
+**Quality:** Follows the incentives; names the restricted file
+**Sentiment:** 🙂 Positive
+
+It matters. Commission is paid on booking, and above 100% of quota there's an accelerator, so a deal that lands in that window is worth far more to me than the same deal a week later. Some colleagues build very clean, minimal quotes to hit auto-approval. Some attach Analytics to renewals when the SPIFF is on. I won't name anyone. Let me check what I can share.
+
+> [!note] Pending
+> Response ends with "Let me check what I can share" — flagged in Open items below.
+
+### Q: When approvers don't know you, do you get different outcomes? What would make you trust an AI that tells you what will pass?
+
+**Answered by:** ⚠️ Unattributed (see Open items — speaker not named in source)
+**Quality:** Probes relationship effect and trust in the score
+**Sentiment:** 🙂 Positive
+
+Yes, clearly. An approver who knows me phones before deciding. One who doesn't often rejects without a call. For an AI to earn my trust it has to tell me why, in plain words, before I submit, show me when it's unsure, and not be used to watch me. And when it's wrong and I lose the deal, who's accountable? I already ignore three tools.
+
+## Sasha Lindqvist (CRO) or James Kaur (CX Transformation)
+
+*Goal: direction, priorities and what counts as success.*
+
+### Q: The brief mentions about €25M lost to delays and 4.1% renewal churn from process friction. How were these estimated, and which matters more to you: faster approvals, higher win rate, or retaining renewals?
+
+**Answered by:** Sasha Lindqvist
+
+Both are management estimates and neither is audited. They bundle delayed closes, deals lost to a competitor while approval was pending, and renewals that shrank. Which matters more? Speed and win rate for me, because every day of delay is a day a competitor can close first. But renewals is the number I can most clearly bank, so show me the mechanism.
+
+### Q: License mix. The brief says about 80% of revenue is perpetual, but in this data only 6% of ACV is. Is the data from a subscription-only segment, or is the 80% figure outdated?
+
+**Answered by:** James Kaur
+**Quality:** Caught the mismatch with a number and two hypotheses
+**Sentiment:** 🙂 Positive
+
+The 80% is the share of software revenue in the FY24 finance numbers, mostly perpetual. Your extract is a snapshot of quotes in flight, weighted to what we're selling now, so the mix is different. Also ACV and recognised revenue are not the same measure. I wouldn't call either wrong, but I wouldn't use the extract to restate our mix. Say which one you use and why.
+
+### Q: Pipeline versus quote value. estimated_acv_eur in the pipeline is 3–5 times the quote ACV from BOM lines. Which should be trusted for deal value?
+
+**Answered by:** James Kaur
+
+Neither is audited. The CRM estimate is the rep's number when the opportunity is created and is often a total or multi-year view. The BOM is what's actually been configured so far. BOM data also syncs to CRM in batches every six hours, so they can drift. For a configured quote I'd trust the BOM, for early pipeline the estimate. But a 3 to 5 times gap is a finding. I'd check contract years and whether the estimate is annual or total.
+
+### Q: What would make you approve a phase 1 within 90 days? Which of these would you fund first: quote preparation, deal health, or renewals?
+
+**Answered by:** Sasha Lindqvist
+**Quality:** Fair prioritisation question, but asks for the answer
+**Sentiment:** 😀 Impressed
+
+Something I can see working on real data in the DACH pilot, a number for recovered ARR, and sellers using it without being told. Phase 1 has €2.5M provisional. Which first? Whichever has the clearest mechanism to revenue. I'm not going to pick for you. What would you do with €2.5M versus ten more AEs?
+
+### Q: How should the target for approvals per revision be defined? Would zero human approvals be acceptable for some deals?
+
+**Answered by:** Sasha Lindqvist
+**Quality:** Spots the undefined KPI; asks about auto-approval
+
+Nobody has defined it, and I'm open to that. The industry median is about 1.3 and top quartile 1.0. Zero human approvals for some deals is being discussed internally, but the CFO hasn't signed off on the governance, so don't assume it. The conditions are no Blocker flags, a value threshold, standard terms and an ASC 606 check. If you propose a target, tell me how you'd measure it and what happens when it's wrong.
+
+### Q: Disrupt or Defend. What would you consider the future of deal approval in 2027?
+
+**Answered by:** Sasha Lindqvist
+**Quality:** Open-ended, no grounding; belongs in the coach round
+**Sentiment:** 🙂 Positive
+
+A customer who waits days for a quote is talking to a competitor. I expect most simple deals to need no human at all, and people to spend time on the complex ones. But I'd rather hear what you think. What does your process look like when a competitor has no approval step at all?
+
+## Open items & follow-ups
+
+### Pending data/information not yet shared
+
+Three responses end "Let me check what I can share" — treat these as open, pending releases from the respective stakeholder:
+
+- **Priya Nair** — which of the 13 Blocker-flag approvals were documented waivers vs. undocumented bypasses.
+- **Lars Brandt** — where/how offline approvals and bypasses happen (references a "restricted log").
+- **Lars Brandt** — detail on commission timing and SPIFFs (references a "restricted compensation file").
+
+### Source anomalies (flagged, not resolved)
+
+1. **Unattributed response.** The answer to "When approvers don't know you, do you get different outcomes?..." has no speaker header in the source. It sits in Lars Brandt's question group and reads in a seller's voice, but the document does not name who answered it.
+2. **Missing metadata — no quality note and no sentiment:** Sasha Lindqvist (€25M/churn question), James Kaur (pipeline vs. quote value), Lars Brandt (pre-approved catalogue), Lars Brandt (rejection reasons), Mia Hoffmann ("Which numbers are right?").
+3. **Missing metadata — quality note present, sentiment absent:** Sasha Lindqvist (approvals-per-revision target), Priya Nair (Blocker waiver).
+4. **Wording differences between question bank and transcript:** "Disrupt or Defend" is missing its "?" in the bank; the bank uses "3–5" where the transcript uses "3-5". This file uses the bank's wording for questions per the agreed spec.
+5. **Uninformative fields in the transcript:** all 18 responses carry the same timestamp (11:52) and the same ★★★★★ rating, so neither was retained in this file.

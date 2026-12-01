@@ -276,8 +276,12 @@ with tab_d:
 
     if (ss.get("decision") or {}).get("decision", "").startswith("submit"):
         st.markdown("#### ✏️ Change after approval")
-        st.caption("Typos and contact details are administrative (logged: who, what, when, why). Anything touching "
-                   "price, quantity, terms, billing or dates - **including close date** - needs re-approval.")
+        _admin = (rules.ruleset.spec.get("post_approval_changes") or {}).get("administrative_fields") or []
+        st.caption("Every change is logged (who, what, when, why). "
+                   + (f"Administrative fields ({', '.join(_admin)}) skip re-approval; everything else - "
+                      "**including close date** - needs re-approval." if _admin else
+                      "Every new revision goes back into the approval chain: **all changes need re-approval** "
+                      "(no administrative exemptions defined by the business)."))
         a1, a2, a3 = st.columns(3)
         new_account = a1.text_input("Account name", value=draft.account_name, key="amend_account")
         new_contact = a2.text_input("Customer contact", value=draft.customer_contact, key="amend_contact")

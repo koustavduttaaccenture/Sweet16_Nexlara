@@ -1,0 +1,294 @@
+# Nexlara consolidated quote-validity rules.
+# Published rule sets are IMMUTABLE: any change = new file with a new version.
+# Every evaluation records ruleset version + SHA-256 of this file for audit.
+version: "1.3.0"
+published: "2026-12-01"
+owner: "Global Commercial Finance (GCF)"
+supersedes: "1.2.0"
+source: "docs-oryginal/business-answers.md (revised stakeholder Q&A); decisions in docs/business-decisions.md"
+changelog:
+  - "Re-based on the revised business answers: the GCF auto-approval answer (EUR 250k figure, renewal track, human-review list, close-date-is-not-admin, post-audit sampling) is no longer part of the source of truth."
+  - "Auto-approval conditions are now exactly the CRO's (Sasha Lindqvist): no Blocker flags (open or waived), a value threshold, standard terms and an ASC 606 check; plus the brief's pre-approved catalogue and approved discount bands (Direction F). Still SHADOW: CFO has not signed off."
+  - "Auto-approval value threshold kept at EUR 250k as a team ASSUMPTION (no stakeholder number; open point)."
+  - "Renewal track removed: renewals follow the same Corporate, catalogue-only track as new business (AE: catalogue acceptable for Corporate deals; Enterprise keeps a fast route via the DoA chain)."
+  - "Human-review triggers removed except 'waived blocker' (CRO: no Blocker flags). High-risk customer, term/billing change, uncapped overage and consumption renewal are no longer business-sourced (open points). Discount beyond band remains a failed eligibility check."
+  - "Post-approval changes: no administrative exemptions. GCF: every new revision goes back into the approval chain, so every change (incl. typos, contacts, close date) needs re-approval until the business defines admin fields (open point)."
+  - "Rules R-* unchanged from 1.2.0."
+
+rules:
+  - id: R-DATA-001
+    name: Mandatory quote header data complete and consistent
+    category: Data quality
+    source_system: D365 CPQ
+    severity: Blocker
+    rejection_codes: [DATA_ERROR]
+    params:
+      required_fields: [account_name, deal_motion, currency, contract_start, contract_end, close_date, license_model]
+      allowed_currencies: [EUR, USD, AUD, GBP, CHF, SEK, NOK, DKK]
+    remediation: "Complete the missing header fields; contract end must be after start and BOM quantities/prices must be positive."
+
+  - id: R-DATA-002
+    name: Declared header ACV matches BOM-calculated ACV
+    category: Data quality
+    source_system: Excel -> CPQ transcription
+    severity: Warning
+    rejection_codes: [DATA_ERROR]
+    params:
+      tolerance_pct: 5
+    remediation: "Use the BOM-calculated ACV (the assistant computes it; no manual re-typing)."
+
+  - id: R-DATA-003
+    name: BOM ACV consistent with CRM pipeline estimate
+    category: Data quality
+    source_system: D365 Sales (opportunity) vs CPQ (BOM)
+    severity: Info
+    params:
+      max_ratio: 2.0          # CRM estimate / BOM ACV above this (or below 1/x) is reported
+      total_match_pct: 15     # estimate within this % of TCV -> likely a multi-year total, not an annual figure
+    remediation: "The BOM is authoritative for a configured quote. Correct the CRM estimate (annual vs total, contract years). Note that the BOM syncs to CRM in 6-hour batches."
+
+  - id: R-DATA-004
+    name: List price and LEP match the catalogue (system of record)
+    category: Data quality
+    source_system: Pricing App
+    severity: Blocker
+    rejection_codes: [DATA_ERROR]
+    params:
+      tolerance_eur: 0.01
+    remediation: "Reprice the line from the current catalogue (stale price from an Excel template, or a typo)."
+
+  - id: R-LEP-001
+    dhi_code: DHI-C-005
+    name: Net price at or above Lower Eligibility Price (LEP)
+    category: Pricing
+    source_system: Pricing App
+    severity: Blocker
+    rejection_codes: [PRICE_BELOW_LEP, DHI_FLAG_UNRESOLVED]
+    params:
+      tolerance_eur: 0.01
+    remediation: "Raise the net unit price to at least the LEP floor, or obtain senior escalation."
+
+  - id: R-DISC-001
+    name: Discount within standard discount ceiling (or justified)
+    category: Pricing
+    source_system: Pricing App
+    severity: Warning
+    rejection_codes: [MISSING_JUSTIFICATION]
+    params:
+      escalate_to: MU CFO
+    remediation: "Reduce the discount to the SKU ceiling or add a written discount justification (routes to MU CFO)."
+
+  - id: R-PHS-001
+    dhi_code: DHI-C-002
+    name: Year-1 ACV at least 50% (phasing rule)
+    category: Phasing
+    source_system: Deal Modelling Tool
+    severity: Blocker
+    rejection_codes: [PHASING_NONCOMPLIANT, DHI_FLAG_UNRESOLVED]
+    params:
+      min_ratio: 0.5
+      basis: annualised   # annualised = Year-1 vs average annual contract value; total_contract = Year-1 vs whole TCV
+    assumption: true
+    remediation: "Re-phase the ramp so that Year-1 ACV reaches the minimum share."
+
+  - id: R-DUR-001
+    dhi_code: DHI-C-001
+    name: Contract duration within standard range (1, 2 or 3 years)
+    category: Contract
+    source_system: D365 CPQ
+    severity: Blocker
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    params:
+      allowed_years: [1, 2, 3]
+      tolerance_years: 0.05
+    remediation: "Align the contract end date to a 1, 2 or 3-year term."
+
+  - id: R-SKU-001
+    dhi_code: DHI-C-006
+    name: No deprecated or sunset SKUs
+    category: Product
+    source_system: Pricing App
+    severity: Warning
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    params:
+      blocker_statuses: [Deprecated]
+      warning_statuses: [Sunset Notice]
+      deprecated_severity: Blocker
+    remediation: "Replace with the successor SKU from the catalogue."
+
+  - id: R-AAI-001
+    dhi_code: DHI-C-003
+    name: Auto-attached AI units have explicit rationale
+    category: Product
+    source_system: D365 CPQ / ServiceNow
+    severity: Warning
+    rejection_codes: [MISSING_JUSTIFICATION, DHI_FLAG_UNRESOLVED]
+    remediation: "Confirm the AI unit with a customer-facing rationale, or remove it (no ServiceNow ticket needed)."
+
+  - id: R-606-001
+    dhi_code: DHI-C-007
+    name: ASC 606 - SSP documented for every subscription / consumption performance obligation
+    category: ASC 606
+    source_system: Revenue Accounting
+    severity: Blocker
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    params:
+      license_models: [Subscription, Consumption, Subscription+Overage]
+      require_overage_rate_for: [Subscription+Overage]
+    remediation: "Attach the SSP schedule (and overage rate) so the transaction price can be allocated. A SKU without a published SSP is a gap, not an exemption: Revenue Accounting must provide one."
+
+  - id: R-606-003
+    dhi_code: DHI-C-007
+    name: ASC 606 - variable consideration estimate constrained at inception
+    category: ASC 606
+    source_system: Revenue Accounting
+    severity: Blocker
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    params:
+      license_models: [Subscription+Overage, Consumption]
+    assumption: true   # stated for overage; also applied to Consumption (usage-based = variable consideration)
+    remediation: "Revenue Accounting must attach a variable consideration estimate for overage / usage, constrained at contract inception."
+
+  - id: R-606-002
+    dhi_code: DHI-C-008
+    name: ASC 606 - revenue allocation schedule for mixed perpetual + subscription BOM
+    category: ASC 606
+    source_system: Revenue Accounting
+    severity: Warning
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    remediation: "Attach a revenue allocation schedule across performance obligations."
+
+  - id: R-OP-001
+    dhi_code: DHI-OP-001
+    name: Perpetual maintenance rate at or above standard
+    category: On-Premise
+    source_system: D365 CPQ
+    severity: Warning
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    params:
+      min_maintenance_pct: 18
+    remediation: "Set maintenance to at least 18% of net licence value."
+
+  - id: R-OP-002
+    dhi_code: DHI-OP-002
+    name: Bundled perpetual + cloud has approved commercialisation path
+    category: On-Premise
+    source_system: D365 CPQ
+    severity: Blocker
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    remediation: "Use an approved bundle path (e.g. cloud successor SKU) or attach the commercialisation approval."
+
+  - id: R-LIC-001
+    name: New business favours recurring license models
+    category: License strategy
+    source_system: Strategy (80% recurring target)
+    severity: Warning
+    params:
+      applies_to_deal_types: [New]
+    remediation: "Offer the subscription successor SKU instead of a perpetual licence."
+
+  - id: R-SV-001
+    dhi_code: DHI-SV-001
+    name: Fixed-fee services require a signed Statement of Work
+    category: Services
+    source_system: Services
+    severity: Blocker
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    remediation: "Attach the signed SoW before submission."
+
+  - id: R-SV-002
+    dhi_code: DHI-SV-002
+    name: Subcontractor rate within geography ceiling
+    category: Services
+    source_system: Services
+    severity: Warning
+    rejection_codes: [DHI_FLAG_UNRESOLVED]
+    remediation: "Reduce subcontractor rate to the approved ceiling or document the exception."
+
+  - id: R-AB-001
+    dhi_code: DHI-AB-001
+    name: Approval bypass references must be documented
+    category: Governance
+    source_system: Approval workflow
+    severity: Blocker
+    rejection_codes: [MISSING_JUSTIFICATION, DHI_FLAG_UNRESOLVED]
+    params:
+      keywords: [bypass, offline, verbal, pre-approved by, pre-approval]
+    remediation: "Attach the written approval record (actor, date, rationale) or remove the reference."
+
+  - id: R-MCCA-001
+    name: MCCA signed (unless Corporate with Standard T&C)
+    category: Legal
+    source_system: D365 CPQ / Legal
+    severity: Blocker
+    rejection_codes: [MISSING_MCCA]
+    remediation: "Obtain the signed MCCA (or use Standard T&C for Corporate customers)."
+
+  - id: R-TC-001
+    name: Non-standard T&C require Legal sign-off
+    category: Legal
+    source_system: Legal
+    severity: Blocker
+    rejection_codes: [NONSTANDARD_TC]
+    params:
+      nonstandard_types: [Custom]
+    remediation: "Obtain Legal sign-off on the custom clauses before submission (also routes to MU CFO)."
+
+# Delegation of Authority routing (set by the Board, non-negotiable above thresholds).
+# Every new quote revision goes back into the approval chain.
+doa:
+  assumption: true
+  required_approvals:    # mandated approvals per revision by tier (evals split mandate vs habit with this)
+    First Approver: 1
+    MU CFO: 2
+    Board: 3
+  tiers:
+    - tier: Board
+      min_acv_eur: 2500000
+    - tier: MU CFO
+      min_acv_eur: 1000000
+    - tier: First Approver
+      min_acv_eur: 0
+  escalate_to_mu_cfo_when:
+    - discount_above_ceiling
+    - custom_tc
+    - perpetual_cloud_bundle
+
+# Auto-approval inside the lowest DoA tier. CRO (Sasha Lindqvist): zero-touch approval is under discussion but the
+# CFO has NOT signed off on the governance, "so don't assume it"; the conditions are no Blocker flags, a value
+# threshold, standard terms and an ASC 606 check. Mode stays "shadow": eligibility is computed, logged and sampled,
+# but the quote is still routed to the DoA tier. Switch to "live" only in a new ruleset version after CFO sign-off.
+auto_approval:
+  assumption: true
+  mode: shadow                        # live | shadow | off
+  max_acv_eur: 250000                 # ASSUMPTION: CRO names "a value threshold" but no number (open point)
+  t_and_c_types: [Standard]           # CRO: standard terms
+  require_mcca_signed: true           # standard terms = signed MCCA (Corporate Standard T&C via R-MCCA-001)
+  require_discount_within_band: true  # brief Direction F: approved discount bands
+  require_ssp_documented: true        # CRO: ASC 606 check; VP Commercial Finance: validate at configuration time
+  allow_warnings: false
+  # Brief Direction F + AE: pre-approved catalogue for Corporate deals; Enterprise goes through the DoA chain.
+  new_business:
+    segments: [Corporate]
+    require_catalogue_only: true      # every SKU pre_approved_config_eligible
+  renewals:
+    segments: [Corporate]
+    require_catalogue_only: true
+  # Always reviewed by a person (never auto-approved):
+  human_review_triggers:
+    waived_blocker: true              # CRO: "no Blocker flags" - a waived Blocker is still a Blocker flag
+  audit:
+    record: [actor, timestamp, rationale]
+    post_audit_sample_pct: 10         # ASSUMPTION (team proposal): answers "what happens when it's wrong" (CRO)
+
+# Blocker waivers (Priya Nair): legitimate only when documented by an approver at the required tier.
+waivers:
+  allowed_severities: [Blocker]
+  authority: required_tier            # approver tier must be >= the DoA tier of the quote
+  required_fields: [actor_id, actor_role, timestamp, rationale]
+
+# Changes after approval. GCF (Mia Hoffmann): every new revision goes back into the approval chain. The business
+# has not defined any administrative exemption, so no field is administrative (open point).
+post_approval_changes:
+  administrative_fields: []
+  reapproval_reason: "every new revision goes back into the approval chain (no administrative exemptions defined by the business)"

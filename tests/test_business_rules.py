@@ -1,4 +1,5 @@
-"""Business answers from the stakeholder Q&A (docs-oryginal/business-answers.md) encoded in ruleset v1.2.0."""
+"""Business answers from the stakeholder Q&A (docs-oryginal/business-answers.md) encoded in ruleset v1.3.0.
+Decision ids refer to docs/business-decisions.md. v1.2.0-only behaviour is kept as backward-compatibility tests."""
 from datetime import date
 
 import pytest
@@ -12,7 +13,8 @@ from nexlara.models import PreviousContract, Waiver
 from nexlara.rules.engine import classify_amendment, evaluate, load_ruleset
 from nexlara.rules.service import RulesService
 
-V = "1.2.0"
+V = "1.3.0"
+V12 = "1.2.0"
 
 
 @pytest.fixture(scope="module")
@@ -30,6 +32,11 @@ def rs():
     return load_ruleset(V)
 
 
+@pytest.fixture(scope="module")
+def rs12():
+    return load_ruleset(V12)
+
+
 def failed(report):
     return {r.rule_id for r in report.failures}
 
@@ -41,7 +48,7 @@ def corporate_catalogue_quote(repo, qid="T-BIZ"):
     return build_quote_draft(req, repo, qid)
 
 
-def test_v120_is_default_and_deterministic(repo, cat, rs):
+def test_v130_is_default_and_deterministic(repo, cat, rs):
     assert load_ruleset().version == V
     for qid in repo.quotes.quote_id[:20]:
         a, b = evaluate(repo.historical_quote(qid), rs, cat), evaluate(repo.historical_quote(qid), rs, cat)
@@ -57,7 +64,8 @@ def test_auto_approval_is_shadow_until_cfo_signoff(repo, cat, rs):
     assert any("SHADOW" in r for r in rep.routing.reasons)
 
 
-def test_auto_approval_threshold_250k(repo, cat, rs):
+def test_auto_approval_value_threshold(repo, cat, rs):
+    """D2: a value threshold applies (EUR 250k is a team assumption, no stakeholder number)."""
     q = corporate_catalogue_quote(repo)
     q.lines[0].quantity = 5000  # ~EUR 350k ACV
     q = recompute(q)
@@ -65,8 +73,31 @@ def test_auto_approval_threshold_250k(repo, cat, rs):
     assert not evaluate(q, rs, cat).routing.auto_approval_eligible
 
 
-def test_human_review_triggers(repo, cat, rs):
-    """D3: high-risk customer, term/billing change, uncapped overage, consumption renewal -> always a person."""
+def test_v130_drops_unsourced_human_review_triggers(repo, cat, rs):
+    """D3: only a waived Blocker forces a person; risk / term / overage triggers are no longer business-sourced."""
+    q = corporate_catalogue_quote(repo)
+    q.renewal_risk_score = 0.9
+    ren = q.model_copy(update={"deal_type": "Renewal", "deal_motion": "Renewal",
+                               "previous_contract": PreviousContract(quote_id="X", term_years=3,
+                                                                     license_models=["Subscription"])})
+    for quote in (q, ren, ren.model_copy(update={"previous_contract": None})):
+        rep = evaluate(quote, rs, cat)
+        assert rep.routing.human_review_triggers == []
+        assert rep.routing.auto_approval_eligible and rep.routing.auto_approval_mode == "shadow"
+
+
+def test_v130_renewals_share_the_corporate_catalogue_track(repo, cat, rs):
+    """D4: no separate renewal track; Enterprise renewals go through the DoA chain."""
+    q = corporate_catalogue_quote(repo)
+    ent = q.model_copy(update={"deal_type": "Renewal", "deal_motion": "Renewal", "segment": "Enterprise"})
+    rep = evaluate(ent, rs, cat)
+    assert not rep.routing.auto_approval_eligible
+    assert any("segment" in r for r in rep.routing.reasons)
+
+
+def test_v120_human_review_triggers_still_supported(repo, cat, rs12):
+    """Backward compatibility: v1.2.0 triggers (high-risk, term/billing change, uncapped overage, consumption)."""
+    rs = rs12
     q = corporate_catalogue_quote(repo)
     q.renewal_risk_score = 0.8
     rep = evaluate(q, rs, cat)
@@ -90,7 +121,7 @@ def test_human_review_triggers(repo, cat, rs):
 
 
 def test_asc606_variable_consideration_and_ssp(repo, cat, rs):
-    """D4/D5: SSP is a gap not an exemption; overage/usage needs a constrained VC estimate (human evidence)."""
+    """D5/D6: SSP is a gap not an exemption; overage/usage needs a constrained VC estimate (human evidence)."""
     req = DraftRequest(opp_id="OPP-2025-00004", term_years=1, mcca_status="Signed",
                        lines=[LineRequest(sku_id="NX-AI-PRED-USR", quantity=100)])  # Subscription+Overage, SSP published
     q = build_quote_draft(req, repo, "T-606")
@@ -106,7 +137,7 @@ def test_asc606_variable_consideration_and_ssp(repo, cat, rs):
 
 
 def test_stale_price_is_caught_and_fixed(repo, cat, rs):
-    """D9: a price that doesn't match the catalogue (stale Excel) is a DATA_ERROR Blocker caught before submit."""
+    """D10: a price that doesn't match the catalogue (stale Excel) is a DATA_ERROR Blocker caught before submit."""
     q = corporate_catalogue_quote(repo)
     q.lines[0] = q.lines[0].model_copy(update={"list_price": 80.0})
     rep = evaluate(q, rs, cat)
@@ -117,7 +148,7 @@ def test_stale_price_is_caught_and_fixed(repo, cat, rs):
 
 
 def test_pipeline_estimate_gap_is_info_only(repo, cat, rs):
-    """D10: BOM is authoritative; a 3-5x CRM gap is reported (Info) but does not block."""
+    """D11: BOM is authoritative; a 3-5x CRM gap is reported (Info) but does not block."""
     q = corporate_catalogue_quote(repo)
     q.pipeline_estimated_acv = q.acv * 4
     rep = evaluate(q, rs, cat)
@@ -126,7 +157,7 @@ def test_pipeline_estimate_gap_is_info_only(repo, cat, rs):
 
 
 def test_waiver_authority_and_documentation(repo, cat, rs):
-    """D8: only an approver at the required tier, with actor + timestamp + rationale, can waive a Blocker."""
+    """D9: only an approver at the required tier, with actor + timestamp + rationale, can waive a Blocker."""
     q = corporate_catalogue_quote(repo)
     q.mcca_status, q.segment = "Not Signed", "Enterprise"  # R-MCCA-001 blocker
     assert "R-MCCA-001" in {b.rule_id for b in evaluate(q, rs, cat).blockers}
@@ -151,11 +182,13 @@ def test_waiver_authority_and_documentation(repo, cat, rs):
     assert rep.verdict == "PASS" and waived.waivers[0].timestamp
 
 
-def test_post_approval_changes(repo, rs):
-    """D6: typos/contact are admin; close date, price, quantity, terms, billing need re-approval."""
+def test_post_approval_changes(repo, rs, rs12):
+    """D7: every new revision goes back into the chain - v1.3.0 has no administrative exemptions."""
     q = corporate_catalogue_quote(repo)
     admin = q.model_copy(update={"customer_contact": "jane@example.com", "account_name": q.account_name + " "})
-    assert not classify_amendment(q, admin, rs)["requires_reapproval"]
+    cls = classify_amendment(q, admin, rs)
+    assert cls["requires_reapproval"] and cls["administrative"] == []
+    assert not classify_amendment(q, admin, rs12)["requires_reapproval"]  # v1.2.0: typos/contacts were admin
     for change in ({"close_date": date(2030, 1, 1)}, {"t_and_c_type": "Custom"}, {"ramp_pct": [50.0]}):
         assert classify_amendment(q, q.model_copy(update=change), rs)["requires_reapproval"], change
     qty = q.model_copy(deep=True)
@@ -173,7 +206,7 @@ def test_post_approval_changes(repo, rs):
 
 
 def test_auto_approval_audit_record_and_review(repo):
-    """D7: every (shadow) auto-approval is an audited decision; a person can review it after the fact."""
+    """D8: every (shadow) auto-approval is an audited decision; a person can review it after the fact."""
     svc = RulesService(V)
     q = corporate_catalogue_quote(repo, "T-AUDIT")
     store = get_store()

@@ -37,7 +37,7 @@ class BomLine(BaseModel):
     auto_attach_rationale: str | None = None
     ssp_documented: bool = True
     overage_rate: float | None = None
-    overage_capped: bool = False  # True when the contract caps overage units/value (uncapped -> human review)
+    overage_capped: bool = False  # True when the contract caps overage units/value (v1.2.0: uncapped -> human review)
     year1_acv: float = 0.0
     total_acv: float = 0.0  # whole-contract value of the line (all years)
     source: FieldSource = "user"
@@ -98,7 +98,7 @@ class QuoteDraft(BaseModel):
     pipeline_estimated_acv: float | None = None  # CRM opportunity estimate (unaudited; BOM is authoritative)
     renewal_risk_score: float | None = None  # D365 renewal risk signal (0-1)
     previous_contract: PreviousContract | None = None  # renewals: contract being renewed
-    customer_contact: str = ""  # administrative field (changes do not need re-approval)
+    customer_contact: str = ""  # administrative only if the ruleset lists it in post_approval_changes
     submission_notes: str = ""
     lines: list[BomLine] = Field(default_factory=list)
     attestations: Attestations = Field(default_factory=Attestations)

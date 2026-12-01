@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexlara · Deal Approval — AS-IS vs Target Architecture</title>
+<style>
+  :root{
+    --ink:#0f172a; --muted:#475569; --line:#e2e8f0; --bg:#ffffff; --panel:#f8fafc;
+    --d365:#2563eb; --d365-bg:#dbeafe;
+    --shadow:#ea580c; --shadow-bg:#ffedd5;
+    --comm:#6b7280; --comm-bg:#e5e7eb;
+    --other:#65a30d; --other-bg:#ecfccb;
+    --ai:#7c3aed; --ai-bg:#ede9fe;
+    --new:#059669; --new-bg:#d1fae5;
+    --red:#dc2626; --red-bg:#fee2e2;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+  header{background:#0f172a;color:#fff;padding:28px 40px}
+  header h1{margin:0 0 6px;font-size:26px}
+  header p{margin:0;color:#cbd5e1;max-width:1100px}
+  nav{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:10px 40px;display:flex;gap:18px;flex-wrap:wrap;font-size:14px}
+  nav a{color:var(--d365);text-decoration:none}
+  main{padding:10px 40px 60px;max-width:1560px;margin:0 auto}
+  h2{margin:42px 0 8px;font-size:22px;border-bottom:2px solid var(--ink);padding-bottom:6px}
+  h3{margin:26px 0 8px;font-size:17px}
+  .lead{color:var(--muted);max-width:1100px}
+  .note{background:var(--panel);border-left:4px solid var(--d365);padding:10px 14px;margin:14px 0;max-width:1200px}
+  .note.warn{border-color:var(--shadow);background:#fff7ed}
+  .diagram{border:1px solid var(--line);border-radius:10px;padding:12px;background:#fff;overflow-x:auto;margin:12px 0}
+  .diagram svg{display:block;min-width:1200px;width:100%;height:auto}
+  table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+  th{background:var(--panel)}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:6px 0}
+  .legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-2px;border:1.5px solid var(--c);background:var(--b)}
+  .pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+  .p-retire{background:var(--red-bg);color:var(--red)}
+  .p-replace{background:var(--shadow-bg);color:var(--shadow)}
+  .p-keep{background:var(--d365-bg);color:var(--d365)}
+  .p-new{background:var(--new-bg);color:var(--new)}
+  .p-ai{background:var(--ai-bg);color:var(--ai)}
+  .grid{display:grid;gap:14px}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  .g2{grid-template-columns:repeat(2,1fr)}
+  @media (max-width:1000px){.g3,.g2{grid-template-columns:1fr}}
+  .card{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fff}
+  .card h4{margin:0 0 6px;font-size:16px}
+  .card ul{margin:6px 0 0;padding-left:18px}
+  .card .when{color:var(--muted);font-size:13px}
+  .phase-poc{border-top:5px solid var(--comm)}
+  .phase-1{border-top:5px solid var(--d365)}
+  .phase-2{border-top:5px solid var(--ai)}
+  .phase-t{border-top:5px solid var(--new)}
+  .kpi td:nth-child(2),.kpi td:nth-child(3){white-space:nowrap}
+  footer{color:var(--muted);font-size:13px;padding:20px 40px;border-top:1px solid var(--line)}
+  code{background:var(--panel);padding:1px 5px;border-radius:4px;font-size:13px}
+
+  /* SVG */
+  .lane{fill:#f8fafc;stroke:#e2e8f0}
+  .lane.alt{fill:#eef2f7}
+  .lanelbl{font:700 12.5px system-ui;fill:#334155}
+  .st{fill:#fff;stroke:#334155;stroke-width:1.2}
+  .st.dash{stroke-dasharray:5 3;fill:#fdfdfd}
+  .st.redd{stroke:#dc2626;stroke-dasharray:5 3;fill:#fff5f5}
+  .st.cust{fill:#f0fdf4;stroke:#16a34a}
+  .tt{font:700 11.5px system-ui;fill:#0f172a;text-anchor:middle}
+  .tx{font:10.5px system-ui;fill:#475569;text-anchor:middle}
+  .txr{font:600 10.5px system-ui;fill:#dc2626;text-anchor:middle}
+  .arrow{stroke:#475569;stroke-width:1.4;fill:none;marker-end:url(#ah)}
+  .arrow.red{stroke:#dc2626;marker-end:url(#ahr)}
+  .arrow.dashed{stroke-dasharray:5 3}
+  .link{stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:3 3;fill:none}
+  .chip{stroke-width:1.2}
+  .c-d365{fill:var(--d365-bg);stroke:var(--d365)}
+  .c-shadow{fill:var(--shadow-bg);stroke:var(--shadow)}
+  .c-comm{fill:var(--comm-bg);stroke:var(--comm)}
+  .c-other{fill:var(--other-bg);stroke:var(--other)}
+  .c-ai{fill:var(--ai-bg);stroke:var(--ai)}
+  .c-new{fill:var(--new-bg);stroke:var(--new)}
+  .ct{font:600 10px system-ui;fill:#1e293b;text-anchor:middle}
+  .pain{fill:#dc2626}
+  .painn{font:700 10px system-ui;fill:#fff;text-anchor:middle}
+  .band{fill:#f8fafc;stroke:#cbd5e1}
+  .bandlbl{font:800 12px system-ui;fill:#334155;letter-spacing:.06em}
+  .bx{fill:#fff;stroke-width:1.6}
+  .bh{font:700 12.5px system-ui;fill:#0f172a}
+  .bl{font:11.5px system-ui;fill:#334155}
+  .bw{font:600 11px system-ui;fill:#c2410c}
+  .bc{font:700 12px system-ui;fill:#0f172a;text-anchor:middle}
+  .bcs{font:11px system-ui;fill:#475569;text-anchor:middle}
+  .flow{fill:#0f172a}
+  .flown{font:700 11px system-ui;fill:#fff;text-anchor:middle}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Re-Imagine Deal Approval: AS-IS vs Target Architecture</h1>
+  <p>Nexlara Technologies AG · Quote Configuration → Deal Approval. This page covers the <b>target state</b> and the path
+  to it. The current POC (Streamlit, CSV mock of D365, SQLite audit) is described in <code>docs/architecture.md</code>.
+  Sources: <code>docs-oryginal/participant-brief.md</code> (process and systems) and <code>docs-oryginal/business-answers.md</code>
+  (decisions D1–D14, which take precedence over the brief).</p>
+</header>
+
+<nav>
+  <a href="#asis">1. AS-IS flow</a>
+  <a href="#asis-sys">2. AS-IS systems &amp; pain</a>
+  <a href="#principles">3. Target principles</a>
+  <a href="#tobe-flow">4. Target flow</a>
+  <a href="#tobe-arch">5. Target architecture</a>
+  <a href="#fate">6. What stays, what goes</a>
+  <a href="#decisions">7. Architecture decisions</a>
+  <a href="#guardrails">8. HITL, guardrails, failure modes</a>
+  <a href="#roadmap">9. Roadmap</a>
+  <a href="#kpi">10. KPIs</a>
+  <a href="#open">11. Open questions</a>
+</nav>
+
+<main>
+
+<!-- ============================================================ AS-IS FLOW -->
+<h2 id="asis">1. AS-IS: how a net-new deal flows today</h2>
+<p class="lead">The 11 steps from brief §3.2, in swim lanes by role, with the systems each step touches. Red badges mark
+the pain points listed in section 2. Renewals (§3.3) follow the same steps from step 4 on. The renewal opportunity is
+auto-generated in CRM at booking, a BEP assigns a CRE, and the existing BOM is preloaded from contract history (ONE360).</p>
+
+<div class="diagram">
+<svg viewBox="0 0 1470 520" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AS-IS swim lane diagram">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+    <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+  </defs>
+  <text x="140" y="20" class="lanelbl" style="font-weight:600;fill:#64748b">Net-new deal (brief §3.2) · renewals reuse steps 4–11 (§3.3)</text>
+
+  <!-- lanes -->
+  <rect x="0" y="30" width="1470" height="70" class="lane"/>
+  <rect x="0" y="100" width="1470" height="110" class="lane alt"/>
+  <rect x="0" y="210" width="1470" height="70" class="lane"/>
+  <rect x="0" y="280" width="1470" height="90" class="lane alt"/>
+  <rect x="0" y="370" width="1470" height="145" class="lane"/>
+  <text x="12" y="70" class="lanelbl">Customer</text>
+  <text x="12" y="152" class="lanelbl">AE / CRE</text>
+  <text x="12" y="250" class="lanelbl">FBS</text>
+  <text x="12" y="322" class="lanelbl">Approvers</text>
+  <text x="12" y="338" class="tx" style="text-anchor:start">(DoA chain)</text>
+  <text x="12" y="430" class="lanelbl">Systems</text>
+  <text x="12" y="446" class="tx" style="text-anchor:start">touched</text>
+
+  <!-- customer -->
+  <rect x="260" y="42" width="110" height="48" rx="6" class="st cust"/>
+  <text x="315" y="62" class="tt">Non-binding offer</text><text x="315" y="77" class="tx">Excel, within 24 h</text>
+  <rect x="1340" y="42" width="110" height="48" rx="6" class="st cust"/>
+  <text x="1395" y="62" class="tt">Customer signs</text><text x="1395" y="77" class="tx">DocuSign</text>
+
+  <!-- AE steps -->
+  <g>
+    <rect x="140" y="126" width="110" height="64" rx="6" class="st"/>
+    <text x="195" y="146" class="tt">1 · Opportunity</text><text x="195" y="160" class="tx">D365 CRM, manual</text><text x="195" y="174" class="tx">after first calls</text>
+    <rect x="260" y="126" width="110" height="64" rx="6" class="st"/>
+    <text x="315" y="146" class="tt">2 · Price indication</text><text x="315" y="160" class="tx">custom Excel template</text><text x="315" y="174" class="tx">+ Pricing App lookup</text>
+    <rect x="380" y="126" width="110" height="64" rx="6" class="st"/>
+    <text x="435" y="146" class="tt">3 · Create quote</text><text x="435" y="160" class="tx">D365 CPQ; header</text><text x="435" y="174" class="tx">fields often unknown</text>
+    <rect x="500" y="126" width="110" height="64" rx="6" class="st"/>
+    <text x="555" y="146" class="tt">4 · Configure BOM</text><text x="555" y="160" class="tx">re-key SKUs by hand</text><text x="555" y="174" class="tx">LEP · auto-attached AI</text>
+    <rect x="620" y="126" width="110" height="64" rx="6" class="st"/>
+    <text x="675" y="146" class="tt">5 · Phasing / ramp</text><text x="675" y="160" class="tx">manual configuration</text><text x="675" y="174" class="tx">Y1 ≥ 50% of ACV</text>
+    <rect x="740" y="126" width="110" height="64" rx="6" class="st"/>
+    <text x="795" y="146" class="tt">6 · T&amp;Cs / MCCA</text><text x="795" y="160" class="tx">Corporate: standard</text><text x="795" y="174" class="tx">Enterprise: negotiated</text>
+    <rect x="860" y="126" width="110" height="64" rx="6" class="st"/>
+    <text x="915" y="146" class="tt">7 · Fix errors</text><text x="915" y="160" class="tx">verbose DHI flags,</text><text x="915" y="174" class="tx">CPQ errors, tickets</text>
+    <rect x="980" y="126" width="110" height="64" rx="6" class="st"/>
+    <text x="1035" y="146" class="tt">8 · Narrative, submit</text><text x="1035" y="160" class="tx">comments on flags</text><text x="1035" y="174" class="tx">ML score displayed</text>
+    <rect x="1220" y="126" width="110" height="64" rx="6" class="st"/>
+    <text x="1275" y="146" class="tt">10 · Rework</text><text x="1275" y="160" class="tx">comments by e-mail</text><text x="1275" y="174" class="tx">all checks restart</text>
+    <rect x="1340" y="126" width="110" height="64" rx="6" class="st"/>
+    <text x="1395" y="146" class="tt">11 · Contract, book</text><text x="1395" y="160" class="tx">CPQ → DocuSign</text><text x="1395" y="174" class="tx">change ⇒ re-approval</text>
+  </g>
+
+  <!-- FBS -->
+  <rect x="620" y="220" width="110" height="50" rx="6" class="st dash"/>
+  <text x="675" y="240" class="tt">DMT (offline)</text><text x="675" y="255" class="tx">phasing simulation</text>
+  <rect x="740" y="220" width="110" height="50" rx="6" class="st dash"/>
+  <text x="795" y="240" class="tt">T&amp;C guidance</text><text x="795" y="255" class="tx">complex deals</text>
+  <rect x="860" y="220" width="110" height="50" rx="6" class="st dash"/>
+  <text x="915" y="240" class="tt">Decode flags</text><text x="915" y="255" class="tx">error-chasing</text>
+  <rect x="980" y="220" width="110" height="50" rx="6" class="st dash"/>
+  <text x="1035" y="240" class="tt">Submission prep</text><text x="1035" y="255" class="tx">€380 per quote</text>
+  <path d="M675,190 V220 M795,190 V220 M915,190 V220 M1035,190 V220" class="link"/>
+
+  <!-- Approvers -->
+  <rect x="1100" y="290" width="110" height="70" rx="6" class="st"/>
+  <text x="1155" y="308" class="tt">9 · Approval chain</text><text x="1155" y="322" class="tx">First → Super →</text><text x="1155" y="336" class="tx">MU CFO → Board</text><text x="1155" y="350" class="tx">e-mail · Teams · phone</text>
+  <rect x="860" y="292" width="220" height="66" rx="6" class="st redd"/>
+  <text x="970" y="311" class="tt">Offline approvals</text><text x="970" y="326" class="tx">quick call · e-mail thread · verbal CFO OK</text><text x="970" y="342" class="txr">not recorded in CPQ ⇒ bypass (3.4%)</text>
+
+  <!-- arrows -->
+  <path d="M250,158 H258 M370,158 H378 M490,158 H498 M610,158 H618 M730,158 H738 M850,158 H858 M970,158 H978" class="arrow"/>
+  <path d="M1090,158 H1095 V318 H1098" class="arrow"/>
+  <path d="M1180,290 V248 H1275 V192" class="arrow red"/>
+  <text x="1236" y="242" class="txr">reject</text>
+  <path d="M1210,340 H1395 V192" class="arrow"/>
+  <text x="1300" y="334" class="tx">approve</text>
+  <path d="M1275,126 V114 H555 V124" class="arrow red"/>
+  <rect x="735" y="106" width="350" height="14" fill="#eef2f7"/>
+  <text x="910" y="117" class="txr">re-submission loop · median 1.8 cycles · 9.2 days quote → approval</text>
+  <path d="M315,126 V92" class="arrow"/>
+  <path d="M1395,126 V92" class="arrow"/>
+
+  <!-- pain badges -->
+  <g>
+    <circle cx="366" cy="128" r="9" class="pain"/><text x="366" y="132" class="painn">1</text>
+    <circle cx="606" cy="128" r="9" class="pain"/><text x="606" y="132" class="painn">2</text>
+    <circle cx="726" cy="128" r="9" class="pain"/><text x="726" y="132" class="painn">3</text>
+    <circle cx="846" cy="128" r="9" class="pain"/><text x="846" y="132" class="painn">4</text>
+    <circle cx="966" cy="128" r="9" class="pain"/><text x="966" y="132" class="painn">5</text>
+    <circle cx="1086" cy="128" r="9" class="pain"/><text x="1086" y="132" class="painn">6</text>
+    <circle cx="1206" cy="292" r="9" class="pain"/><text x="1206" y="296" class="painn">7</text>
+    <circle cx="1076" cy="294" r="9" class="pain"/><text x="1076" y="298" class="painn">8</text>
+    <circle cx="1326" cy="128" r="9" class="pain"/><text x="1326" y="132" class="painn">9</text>
+    <circle cx="1446" cy="128" r="9" class="pain"/><text x="1446" y="132" class="painn">10</text>
+  </g>
+
+  <!-- systems chips -->
+  <g>
+    <rect x="140" y="382" width="110" height="22" rx="4" class="chip c-d365"/><text x="195" y="397" class="ct">D365 CRM</text>
+
+    <rect x="260" y="382" width="110" height="22" rx="4" class="chip c-shadow"/><text x="315" y="397" class="ct">Excel template</text>
+    <rect x="260" y="408" width="110" height="22" rx="4" class="chip c-shadow"/><text x="315" y="423" class="ct">Pricing App</text>
+    <rect x="260" y="434" width="110" height="22" rx="4" class="chip c-comm"/><text x="315" y="449" class="ct">Outlook</text>
+
+    <rect x="380" y="382" width="110" height="22" rx="4" class="chip c-d365"/><text x="435" y="397" class="ct">D365 CPQ</text>
+    <rect x="380" y="408" width="110" height="22" rx="4" class="chip c-d365"/><text x="435" y="423" class="ct">D365 CRM</text>
+    <rect x="380" y="434" width="110" height="22" rx="4" class="chip c-other"/><text x="435" y="449" class="ct">ONE360 (renewals)</text>
+
+    <rect x="500" y="382" width="110" height="22" rx="4" class="chip c-d365"/><text x="555" y="397" class="ct">D365 CPQ</text>
+    <rect x="500" y="408" width="110" height="22" rx="4" class="chip c-shadow"/><text x="555" y="423" class="ct">Excel (re-key)</text>
+    <rect x="500" y="434" width="110" height="22" rx="4" class="chip c-shadow"/><text x="555" y="449" class="ct">Pricing App</text>
+    <rect x="500" y="460" width="110" height="22" rx="4" class="chip c-shadow"/><text x="555" y="475" class="ct">ServiceNow (AI unit)</text>
+
+    <rect x="620" y="382" width="110" height="22" rx="4" class="chip c-d365"/><text x="675" y="397" class="ct">D365 CPQ</text>
+    <rect x="620" y="408" width="110" height="22" rx="4" class="chip c-shadow"/><text x="675" y="423" class="ct">DMT</text>
+
+    <rect x="740" y="382" width="110" height="22" rx="4" class="chip c-d365"/><text x="795" y="397" class="ct">D365 CPQ (MCCA)</text>
+    <rect x="740" y="408" width="110" height="22" rx="4" class="chip c-comm"/><text x="795" y="423" class="ct">Outlook / Teams</text>
+
+    <rect x="860" y="382" width="110" height="22" rx="4" class="chip c-d365"/><text x="915" y="397" class="ct">DHI (in CPQ)</text>
+    <rect x="860" y="408" width="110" height="22" rx="4" class="chip c-shadow"/><text x="915" y="423" class="ct">AskQ2C</text>
+    <rect x="860" y="434" width="110" height="22" rx="4" class="chip c-shadow"/><text x="915" y="449" class="ct">ServiceNow</text>
+    <rect x="860" y="460" width="110" height="22" rx="4" class="chip c-comm"/><text x="915" y="475" class="ct">Teams (colleagues)</text>
+
+    <rect x="980" y="382" width="110" height="22" rx="4" class="chip c-d365"/><text x="1035" y="397" class="ct">D365 CPQ</text>
+    <rect x="980" y="408" width="110" height="22" rx="4" class="chip c-other"/><text x="1035" y="423" class="ct">ML approval score</text>
+    <rect x="980" y="434" width="110" height="22" rx="4" class="chip c-comm"/><text x="1035" y="449" class="ct">Outlook (notify)</text>
+
+    <rect x="1100" y="382" width="110" height="22" rx="4" class="chip c-comm"/><text x="1155" y="397" class="ct">Outlook / Teams</text>
+    <rect x="1100" y="408" width="110" height="22" rx="4" class="chip c-comm"/><text x="1155" y="423" class="ct">Phone (offline)</text>
+    <rect x="1100" y="434" width="110" height="22" rx="4" class="chip c-d365"/><text x="1155" y="449" class="ct">CPQ approval wf</text>
+
+    <rect x="1220" y="382" width="110" height="22" rx="4" class="chip c-d365"/><text x="1275" y="397" class="ct">D365 CPQ</text>
+    <rect x="1220" y="408" width="110" height="22" rx="4" class="chip c-comm"/><text x="1275" y="423" class="ct">Outlook</text>
+
+    <rect x="1340" y="382" width="110" height="22" rx="4" class="chip c-d365"/><text x="1395" y="397" class="ct">D365 CPQ</text>
+    <rect x="1340" y="408" width="110" height="22" rx="4" class="chip c-other"/><text x="1395" y="423" class="ct">DocuSign</text>
+  </g>
+</svg>
+</div>
+<div class="legend">
+  <span style="--c:var(--d365);--b:var(--d365-bg)">Dynamics 365 platform</span>
+  <span style="--c:var(--shadow);--b:var(--shadow-bg)">Satellite tools (Excel, Pricing App, DMT, ServiceNow, AskQ2C)</span>
+  <span style="--c:var(--comm);--b:var(--comm-bg)">Informal channels (e-mail, Teams, phone)</span>
+  <span style="--c:var(--other);--b:var(--other-bg)">Other systems</span>
+  <span style="--c:var(--red);--b:var(--red-bg)">Pain point / audit gap</span>
+</div>
+
+<!-- ============================================================ AS-IS systems -->
+<h2 id="asis-sys">2. AS-IS: systems and pain points</h2>
+
+<h3>Systems in the flow</h3>
+<table>
+  <tr><th>System</th><th>Role today</th><th>Steps</th><th>Problem</th></tr>
+  <tr><td>D365 Sales (CRM)</td><td>Opportunities, accounts, forecasting</td><td>1, 3</td><td>Pipeline ACV estimate is 3–5× the BOM ACV and is not audited. BOM syncs to CRM in batches every 6 h.</td></tr>
+  <tr><td>D365 CPQ + DHI</td><td>Quote, BOM, approval workflow, contract. DHI policy flags</td><td>3–11</td><td>LEP is checked only at submit. Flags are written in jargon. No ASC 606 validation. No validation against the Pricing App.</td></tr>
+  <tr><td>Excel template</td><td>Non-binding price indication sent to the customer</td><td>2, 4</td><td>Manual re-keying into CPQ with stale prices. DATA_ERROR is the #1 rejection reason (11 of 49).</td></tr>
+  <tr><td>Pricing App</td><td>SKU rates, LEP lookup</td><td>2, 4</td><td>Separate from CPQ. CPQ doesn't validate against it.</td></tr>
+  <tr><td>Deal Modelling Tool</td><td>Offline phasing simulation (FBS)</td><td>5</td><td>No integration. Results are re-keyed.</td></tr>
+  <tr><td>ServiceNow</td><td>Removal of auto-attached AI units, error escalation</td><td>4, 7</td><td>A ticket is needed for a commercial decision.</td></tr>
+  <tr><td>AskQ2C</td><td>Policy Q&amp;A chatbot</td><td>7</td><td>Accuracy degrades on edge cases. Not tied to the actual rules.</td></tr>
+  <tr><td>ML approval score</td><td>First-pass approval probability</td><td>8</td><td>45% accurate on this data. Unexplained. Ignored by most AEs.</td></tr>
+  <tr><td>Outlook / Teams / phone</td><td>Approver ↔ AE communication</td><td>8–10</td><td>"Black box". Offline approvals are never recorded.</td></tr>
+  <tr><td>ONE360</td><td>Contract history, entitlements, tenants</td><td>renewals</td><td>Entitlement mismatches are not checked before submit.</td></tr>
+  <tr><td>DocuSign</td><td>e-signature</td><td>11</td><td>none</td></tr>
+</table>
+
+<h3>Pain points (numbers match the red badges)</h3>
+<table>
+  <tr><th>#</th><th>Pain point</th><th>Evidence</th></tr>
+  <tr><td>1</td><td>Price indication in Excel, re-keyed into CPQ</td><td>DATA_ERROR is the top rejection reason (business answers 3.1)</td></tr>
+  <tr><td>2</td><td>LEP surfaced only at submit. Auto-attached AI units need a ServiceNow ticket</td><td>DHI-C-005 high frequency, DHI-C-003 very high frequency</td></tr>
+  <tr><td>3</td><td>Manual phasing, offline DMT</td><td>DHI-C-002 (Y1 &lt; 50% ACV) high frequency</td></tr>
+  <tr><td>4</td><td>ASC 606 not validated at configuration: SSP missing on 20 of 66 SKUs, no variable consideration estimate</td><td>Auditors flagged it. The CFO wants a proposal by end of FY2025.</td></tr>
+  <tr><td>5</td><td>DHI flags give no resolution guidance</td><td>"Don't make me read a policy code" (Lars)</td></tr>
+  <tr><td>6</td><td>ML score is a black box</td><td>45% correct on this data (D14)</td></tr>
+  <tr><td>7</td><td>Approval decisions are opaque and relationship-driven</td><td>First-pass rate 54%. Approvals per revision exceed the DoA mandate (D13).</td></tr>
+  <tr><td>8</td><td>Offline approvals and bypasses</td><td>Bypass rate 3.4%. Approved quotes with unwaived blockers (D8).</td></tr>
+  <tr><td>9</td><td>Every change resets all checks</td><td>1.8 cycles, 9.2 days, 38% of deals in the last 3 days of the quarter</td></tr>
+  <tr><td>10</td><td>Any change after approval means full re-approval, typos included</td><td>D6: only admin fields are exempt. Close date is not admin.</td></tr>
+</table>
+
+<!-- ============================================================ PRINCIPLES -->
+<h2 id="principles">3. Target principles</h2>
+<div class="grid g3">
+  <div class="card"><h4>D365 stays the system of record</h4>Quotes, catalogue, evidence and approvals live in Dataverse
+    (brief constraint 2). No parallel data model and no batch sync for drafts. We remove the tools that force re-keying or
+    context switching.</div>
+  <div class="card"><h4>LLM proposes, rules decide, humans own</h4>Agents draft and explain. The deterministic, versioned Rules
+    Service is the only authority on validity and routing. Evidence, waivers and final decisions are human-only, and this
+    is enforced in code, not in prompts.</div>
+  <div class="card"><h4>Validate at configuration time</h4>LEP, phasing, data match against the catalogue, ASC 606 (SSP and
+    variable consideration) and DoA tier are checked on every save, not at the approver's desk.</div>
+  <div class="card"><h4>Every decision is evidence</h4>Each run, tool call, LLM call, rule evaluation, decision, waiver and
+    offline approval goes to an append-only, hash-chained ledger with actor, timestamp and rationale (constraint 3).</div>
+  <div class="card"><h4>The DoA is untouched</h4>The Board sets the tiers. Auto-approval stays inside a tier, runs in
+    <b>shadow</b> mode until the CFO signs off (D1), and can switch to live only through a new ruleset version.</div>
+  <div class="card"><h4>Built for adoption</h4>Work happens in the D365 screen the seller already uses and the Teams the
+    approver already uses. If the tool blocks a seller they will go around it (Lars), so there is a fast route outside
+    the happy path.</div>
+</div>
+
+<!-- ============================================================ TO-BE FLOW -->
+<h2 id="tobe-flow">4. Target flow</h2>
+<p class="lead">The same deal in the target state. The Excel offer, re-keying, DMT, ServiceNow tickets for AI units and
+AskQ2C are gone. The approval chain is still there, but it receives a pre-validated quote with a plain-language summary.</p>
+
+<div class="diagram">
+<svg viewBox="0 0 1510 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Target swim lane diagram">
+  <defs>
+    <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+    <marker id="ahr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+  </defs>
+  <style>
+    .a2{stroke:#475569;stroke-width:1.4;fill:none;marker-end:url(#ah2)}
+    .a2.red{stroke:#dc2626;marker-end:url(#ahr2)}
+    .a2.dashed{stroke-dasharray:5 3}
+  </style>
+
+  <rect x="0" y="30" width="1510" height="70" class="lane"/>
+  <rect x="0" y="100" width="1510" height="110" class="lane alt"/>
+  <rect x="0" y="210" width="1510" height="100" class="lane"/>
+  <rect x="0" y="310" width="1510" height="80" class="lane alt"/>
+  <rect x="0" y="390" width="1510" height="70" class="lane"/>
+  <rect x="0" y="460" width="1510" height="95" class="lane alt"/>
+  <text x="12" y="70" class="lanelbl">Customer</text>
+  <text x="12" y="152" class="lanelbl">AE / CRE</text>
+  <text x="12" y="166" class="tx" style="text-anchor:start">(FBS on demand)</text>
+  <text x="12" y="256" class="lanelbl">Assistant</text>
+  <text x="12" y="272" class="tx" style="text-anchor:start">agents + rules</text>
+  <text x="12" y="352" class="lanelbl">Approvers</text>
+  <text x="12" y="368" class="tx" style="text-anchor:start">(DoA, unchanged)</text>
+  <text x="12" y="428" class="lanelbl">GCF</text>
+  <text x="12" y="505" class="lanelbl">Systems</text>
+
+  <!-- customer -->
+  <rect x="750" y="42" width="138" height="48" rx="6" class="st cust"/>
+  <text x="819" y="62" class="tt">Indication / order form</text><text x="819" y="77" class="tx">generated from the quote</text>
+  <rect x="1200" y="42" width="138" height="48" rx="6" class="st cust"/>
+  <text x="1269" y="62" class="tt">Customer signs</text><text x="1269" y="77" class="tx">DocuSign</text>
+
+  <!-- AE -->
+  <rect x="150" y="126" width="138" height="64" rx="6" class="st"/>
+  <text x="219" y="146" class="tt">1 · Describe the deal</text><text x="219" y="160" class="tx">free text, or start from</text><text x="219" y="174" class="tx">the D365 opportunity</text>
+  <rect x="600" y="126" width="138" height="64" rx="6" class="st"/>
+  <text x="669" y="146" class="tt">4 · Review fix plan</text><text x="669" y="160" class="tx">plain language + "usually</text><text x="669" y="174" class="tx">passes?" rate; accept/reject</text>
+  <rect x="750" y="126" width="138" height="64" rx="6" class="st"/>
+  <text x="819" y="146" class="tt">5 · Add evidence</text><text x="819" y="160" class="tx">MCCA · SoW · SSP · VC est.</text><text x="819" y="174" class="tx">humans only</text>
+  <rect x="1200" y="126" width="138" height="64" rx="6" class="st"/>
+  <text x="1269" y="146" class="tt">8 · Contract &amp; close</text><text x="1269" y="160" class="tx">admin edits logged,</text><text x="1269" y="174" class="tx">no re-approval (D6)</text>
+
+  <!-- Assistant -->
+  <rect x="150" y="228" width="138" height="64" rx="6" class="st dash"/>
+  <text x="219" y="248" class="tt">Renewals</text><text x="219" y="262" class="tx">RenewalAgent drafts</text><text x="219" y="276" class="tx">proactively on risk signal</text>
+  <rect x="300" y="228" width="138" height="64" rx="6" class="st"/>
+  <text x="369" y="248" class="tt">2 · Draft in D365</text><text x="369" y="262" class="tx">SKUs &amp; prices from</text><text x="369" y="276" class="tx">catalogue, no re-key</text>
+  <rect x="450" y="228" width="138" height="64" rx="6" class="st"/>
+  <text x="519" y="248" class="tt">3 · Validate live</text><text x="519" y="262" class="tx">LEP · phasing · SSP/606</text><text x="519" y="276" class="tx">data match · DoA tier</text>
+  <rect x="900" y="228" width="138" height="64" rx="6" class="st"/>
+  <text x="969" y="248" class="tt">6 · Submission gate</text><text x="969" y="262" class="tx">authoritative report +</text><text x="969" y="276" class="tx">hash · DoA routing</text>
+  <rect x="1050" y="228" width="138" height="64" rx="6" class="st dash"/>
+  <text x="1119" y="248" class="tt">Auto-approval check</text><text x="1119" y="262" class="tx">shadow: logged, still</text><text x="1119" y="276" class="tx">routed to DoA tier</text>
+
+  <!-- Approver -->
+  <rect x="1050" y="320" width="138" height="58" rx="6" class="st"/>
+  <text x="1119" y="338" class="tt">7 · Decide in Teams</text><text x="1119" y="352" class="tx">summary + reason code</text><text x="1119" y="366" class="tx">waiver: tier + rationale</text>
+
+  <!-- GCF -->
+  <rect x="1350" y="400" width="138" height="52" rx="6" class="st"/>
+  <text x="1419" y="418" class="tt">9 · Post-audit &amp; learn</text><text x="1419" y="432" class="tx">sample, KPIs,</text><text x="1419" y="445" class="tx">ruleset PRs</text>
+
+  <!-- arrows -->
+  <path d="M288,158 H294 V260 H298" class="a2"/>
+  <path d="M288,260 H298" class="a2"/>
+  <path d="M438,260 H448" class="a2"/>
+  <path d="M588,260 H594 V158 H598" class="a2"/>
+  <path d="M738,158 H748" class="a2"/>
+  <path d="M819,126 V92" class="a2 dashed"/>
+  <path d="M888,158 H894 V260 H898" class="a2"/>
+  <path d="M1038,260 H1048" class="a2 dashed"/>
+  <path d="M969,292 V349 H1048" class="a2"/>
+  <path d="M1188,340 H1194 V158 H1198" class="a2"/>
+  <text x="1222" y="214" class="tx">approve</text>
+  <path d="M1119,378 V385 H669 V192" class="a2 red"/>
+  <text x="870" y="380" class="txr">reject with reason code → targeted fix; re-validated in seconds; new revision re-enters the chain</text>
+  <path d="M1269,126 V92" class="a2"/>
+  <path d="M1188,248 H1419 V398" class="a2 dashed"/>
+  <text x="1300" y="242" class="tx">eligible → sample</text>
+
+  <!-- systems -->
+  <g>
+    <rect x="150" y="472" width="138" height="22" rx="4" class="chip c-d365"/><text x="219" y="487" class="ct">D365 Sales</text>
+    <rect x="150" y="498" width="138" height="22" rx="4" class="chip c-new"/><text x="219" y="513" class="ct">Custom Page</text>
+    <rect x="300" y="472" width="138" height="22" rx="4" class="chip c-ai"/><text x="369" y="487" class="ct">Agent Framework</text>
+    <rect x="300" y="498" width="138" height="22" rx="4" class="chip c-d365"/><text x="369" y="513" class="ct">Dataverse catalogue</text>
+    <rect x="450" y="472" width="138" height="22" rx="4" class="chip c-ai"/><text x="519" y="487" class="ct">Rules Service</text>
+    <rect x="600" y="472" width="138" height="22" rx="4" class="chip c-new"/><text x="669" y="487" class="ct">Custom Page + PCF</text>
+    <rect x="600" y="498" width="138" height="22" rx="4" class="chip c-new"/><text x="669" y="513" class="ct">Copilot side pane</text>
+    <rect x="750" y="472" width="138" height="22" rx="4" class="chip c-d365"/><text x="819" y="487" class="ct">Dataverse evidence</text>
+    <rect x="750" y="498" width="138" height="22" rx="4" class="chip c-d365"/><text x="819" y="513" class="ct">Word / PDF template</text>
+    <rect x="900" y="472" width="138" height="22" rx="4" class="chip c-new"/><text x="969" y="487" class="ct">Gate plugin</text>
+    <rect x="900" y="498" width="138" height="22" rx="4" class="chip c-d365"/><text x="969" y="513" class="ct">Power Automate</text>
+    <rect x="1050" y="472" width="138" height="22" rx="4" class="chip c-comm"/><text x="1119" y="487" class="ct">Teams Approvals</text>
+    <rect x="1050" y="498" width="138" height="22" rx="4" class="chip c-other"/><text x="1119" y="513" class="ct">Entra DoA groups</text>
+    <rect x="1200" y="472" width="138" height="22" rx="4" class="chip c-d365"/><text x="1269" y="487" class="ct">D365 Quote</text>
+    <rect x="1200" y="498" width="138" height="22" rx="4" class="chip c-other"/><text x="1269" y="513" class="ct">DocuSign</text>
+    <rect x="1350" y="472" width="138" height="22" rx="4" class="chip c-ai"/><text x="1419" y="487" class="ct">Fabric + Power BI</text>
+    <rect x="1350" y="498" width="138" height="22" rx="4" class="chip c-ai"/><text x="1419" y="513" class="ct">Audit ledger</text>
+  </g>
+  <text x="150" y="545" class="tx" style="text-anchor:start;font-weight:600;fill:#dc2626">Gone from the flow: Excel offer · re-keying · Pricing App · DMT · ServiceNow ticket for AI units · AskQ2C · e-mail approvals · unrecorded offline approvals</text>
+</svg>
+</div>
+<div class="legend">
+  <span style="--c:var(--d365);--b:var(--d365-bg)">Dynamics 365 / Dataverse (existing)</span>
+  <span style="--c:var(--new);--b:var(--new-bg)">New D365 extension</span>
+  <span style="--c:var(--ai);--b:var(--ai-bg)">Azure intelligence / data</span>
+  <span style="--c:var(--comm);--b:var(--comm-bg)">Microsoft 365</span>
+  <span style="--c:var(--other);--b:var(--other-bg)">Other</span>
+</div>
+
+<!-- ============================================================ TO-BE ARCH -->
+<h2 id="tobe-arch">5. Target architecture</h2>
+<p class="lead">Five layers. The user works only in D365 and Teams. The intelligence runs on Azure behind API Management.
+Dataverse holds the business state and the audit ledger holds the evidence. Numbered badges refer to the key flows
+below the diagram.</p>
+
+<div class="diagram">
+<svg viewBox="0 0 1400 980" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Target component architecture">
+  <!-- Band 1 Experience -->
+  <rect x="5" y="10" width="1390" height="200" rx="8" class="band"/>
+  <text x="20" y="28" class="bandlbl">EXPERIENCE: INSIDE D365 AND TEAMS (NO SEPARATE APP)</text>
+  <rect x="20" y="38" width="430" height="162" rx="8" class="bx" stroke="#059669"/>
+  <text x="34" y="58" class="bh">Seller workspace: D365 Sales app (AE / CRE / FBS)</text>
+  <text x="34" y="80" class="bl">• Quote form (system of record)</text>
+  <text x="34" y="98" class="bl">• Custom Page "Quote Draft Assistant": issues in plain</text>
+  <text x="34" y="114" class="bl">   language, minimal fix plan, readiness to submit</text>
+  <text x="34" y="132" class="bl">• PCF control (React): BOM diff, ramp / phasing preview</text>
+  <text x="34" y="150" class="bl">• Copilot side pane: chat with the agent</text>
+  <text x="34" y="168" class="bl">• Proposed fixes: Accept / Reject (HITL)</text>
+  <text x="34" y="186" class="bl">• Policy questions answered in context</text>
+
+  <rect x="465" y="38" width="300" height="162" rx="8" class="bx" stroke="#6b7280"/>
+  <text x="479" y="58" class="bh">Approver: Teams + D365</text>
+  <text x="479" y="80" class="bl">• Adaptive Card with pre-digested summary</text>
+  <text x="479" y="96" class="bl">   (issues, waivers, why this DoA tier)</text>
+  <text x="479" y="114" class="bl">• Approve / reject with a reason code</text>
+  <text x="479" y="132" class="bl">• Waiver: tier authority + rationale</text>
+  <text x="479" y="150" class="bl">• Offline approval → structured record</text>
+  <text x="479" y="168" class="bl">• Queue sorted by close date and ACV</text>
+
+  <rect x="780" y="38" width="300" height="162" rx="8" class="bx" stroke="#7c3aed"/>
+  <text x="794" y="58" class="bh">GCF / Commercial Finance</text>
+  <text x="794" y="80" class="bl">• Power BI: first-pass rate, cycle time,</text>
+  <text x="794" y="96" class="bl">   approvals per revision (mandate vs habit)</text>
+  <text x="794" y="114" class="bl">• Post-audit queue for auto-approvals</text>
+  <text x="794" y="132" class="bl">• Ruleset change review (Git PR + replay)</text>
+  <text x="794" y="150" class="bl">• Waiver and bypass reporting</text>
+
+  <rect x="1095" y="38" width="285" height="162" rx="8" class="bx" stroke="#16a34a"/>
+  <text x="1109" y="58" class="bh">Customer</text>
+  <text x="1109" y="80" class="bl">• Indication PDF from the same quote</text>
+  <text x="1109" y="96" class="bl">   (replaces the Excel offer, same day)</text>
+  <text x="1109" y="114" class="bl">• Order form / contract from D365</text>
+  <text x="1109" y="132" class="bl">• e-signature: DocuSign</text>
+
+  <!-- Band 2 SoR -->
+  <rect x="5" y="220" width="1390" height="210" rx="8" class="band"/>
+  <text x="20" y="238" class="bandlbl">SYSTEM OF RECORD: DYNAMICS 365 / DATAVERSE</text>
+  <rect x="20" y="248" width="240" height="172" rx="8" class="bx" stroke="#2563eb"/>
+  <text x="34" y="268" class="bh">D365 Sales (CRM)</text>
+  <text x="34" y="290" class="bl">• Account, Opportunity</text>
+  <text x="34" y="308" class="bl">• Renewal opportunities</text>
+  <text x="34" y="326" class="bl">• Pipeline ACV estimate</text>
+  <text x="34" y="342" class="bl">   (Info only, BOM wins: D10)</text>
+
+  <rect x="275" y="248" width="330" height="172" rx="8" class="bx" stroke="#2563eb"/>
+  <text x="289" y="268" class="bh">D365 Quote / CPQ</text>
+  <text x="289" y="290" class="bl">• Lifecycle: Draft → Indication → Submitted</text>
+  <text x="289" y="306" class="bl">   → Approved → Contracted</text>
+  <text x="289" y="324" class="bl">• Revisions; agent edits tagged agent_inferred</text>
+  <text x="289" y="342" class="bl">• CPQ adapter: native quotes or ISV CPQ</text>
+  <text x="289" y="366" class="bw">⚠ "D365 CPQ" may be an ISV product</text>
+  <text x="289" y="382" class="bw">   (Experlogix, Conga, Tacton…): tools and gate</text>
+  <text x="289" y="398" class="bw">   bind to its API, which is an integration risk</text>
+
+  <rect x="620" y="248" width="245" height="172" rx="8" class="bx" stroke="#2563eb"/>
+  <text x="634" y="268" class="bh">Product catalogue &amp; price lists</text>
+  <text x="634" y="290" class="bl">• SKU, list price, LEP, SSP</text>
+  <text x="634" y="308" class="bl">• Lifecycle, successors, auto-attach</text>
+  <text x="634" y="326" class="bl">• Single source of truth</text>
+  <text x="634" y="342" class="bl">   (replaces the Pricing App)</text>
+  <text x="634" y="360" class="bl">• Owned by Pricing / GCF</text>
+
+  <rect x="880" y="248" width="240" height="172" rx="8" class="bx" stroke="#059669"/>
+  <text x="894" y="268" class="bh">Assistant tables (new)</text>
+  <text x="894" y="290" class="bl">• Proposed Fix (pending HITL)</text>
+  <text x="894" y="308" class="bl">• Evidence &amp; attestations</text>
+  <text x="894" y="326" class="bl">• Waiver, Offline approval</text>
+  <text x="894" y="344" class="bl">• Rule report ref + SHA-256</text>
+
+  <rect x="1135" y="248" width="245" height="172" rx="8" class="bx" stroke="#059669"/>
+  <text x="1149" y="268" class="bh">Approval workflow</text>
+  <text x="1149" y="290" class="bl">• Submission gate plugin: blocks</text>
+  <text x="1149" y="306" class="bl">   submit without a valid report</text>
+  <text x="1149" y="324" class="bl">• Power Automate Approvals</text>
+  <text x="1149" y="342" class="bl">• DoA tier from Rules routing</text>
+  <text x="1149" y="360" class="bl">• Post-approval amendment</text>
+  <text x="1149" y="376" class="bl">   classification (D6)</text>
+
+  <!-- Band 3 Integration -->
+  <rect x="5" y="440" width="1390" height="90" rx="8" class="band"/>
+  <text x="20" y="458" class="bandlbl">INTEGRATION &amp; IDENTITY</text>
+  <rect x="20" y="466" width="300" height="54" rx="8" class="bx" stroke="#2563eb"/>
+  <text x="170" y="488" class="bc">Dataverse events</text><text x="170" y="506" class="bcs">plugin / webhook on save and submit</text>
+  <rect x="335" y="466" width="250" height="54" rx="8" class="bx" stroke="#7c3aed"/>
+  <text x="460" y="488" class="bc">Azure Service Bus</text><text x="460" y="506" class="bcs">async validation, retries, DLQ</text>
+  <rect x="600" y="466" width="300" height="54" rx="8" class="bx" stroke="#7c3aed"/>
+  <text x="750" y="488" class="bc">Azure API Management</text><text x="750" y="506" class="bcs">auth, throttling, quarter-end scaling</text>
+  <rect x="915" y="466" width="465" height="54" rx="8" class="bx" stroke="#65a30d"/>
+  <text x="1147" y="488" class="bc">Microsoft Entra ID</text><text x="1147" y="506" class="bcs">users · DoA tier groups (waiver authority) · managed identities · on-behalf-of</text>
+
+  <!-- Band 4 Intelligence -->
+  <rect x="5" y="540" width="1390" height="240" rx="8" class="band"/>
+  <text x="20" y="558" class="bandlbl">INTELLIGENCE: AZURE (CONTAINER APPS + AI FOUNDRY)</text>
+  <rect x="20" y="568" width="440" height="202" rx="8" class="bx" stroke="#7c3aed"/>
+  <text x="34" y="588" class="bh">Agent Orchestrator: Microsoft Agent Framework</text>
+  <text x="34" y="610" class="bl">• Deterministic routing: motion → agent (no LLM routing)</text>
+  <text x="34" y="628" class="bl">• NewDealAgent · RenewalAgent · Policy Q&amp;A agent</text>
+  <text x="34" y="646" class="bl">• Guarded tools may change SKU, qty, discount, ramp, term.</text>
+  <text x="34" y="662" class="bl">   They never set evidence, waivers or prices.</text>
+  <text x="34" y="680" class="bl">• Fallback: deterministic narrative if the LLM fails</text>
+  <text x="34" y="698" class="bl">• Audit middleware on agent, tool and LLM calls</text>
+  <text x="34" y="716" class="bl">• Copilot Studio is only a channel (Teams / Copilot)</text>
+  <text x="34" y="734" class="bl">• Hosted on Azure Container Apps (autoscale)</text>
+
+  <rect x="475" y="568" width="330" height="202" rx="8" class="bx" stroke="#7c3aed"/>
+  <text x="489" y="588" class="bh">Rules Service: deterministic</text>
+  <text x="489" y="610" class="bl">• rules_vX.Y.Z.yaml, immutable, from Git</text>
+  <text x="489" y="628" class="bl">• evaluators · route_approval · classify_amendment</text>
+  <text x="489" y="646" class="bl">• Report carries ruleset / input / report SHA-256</text>
+  <text x="489" y="664" class="bl">• Fixer: minimal fix plan</text>
+  <text x="489" y="682" class="bl">• No LLM, no clock, no randomness</text>
+  <text x="489" y="700" class="bl">• Replaces DHI after a parallel run</text>
+  <text x="489" y="718" class="bl">• Auto-approval: shadow until CFO sign-off</text>
+
+  <rect x="820" y="568" width="255" height="202" rx="8" class="bx" stroke="#7c3aed"/>
+  <text x="834" y="588" class="bh">Azure AI Foundry</text>
+  <text x="834" y="610" class="bl">• Claude and GPT deployments</text>
+  <text x="834" y="628" class="bl">• Model per agent, swappable</text>
+  <text x="834" y="646" class="bl">• Content Safety, prompt shields</text>
+  <text x="834" y="664" class="bl">• Evaluations of explanation</text>
+  <text x="834" y="680" class="bl">   quality and groundedness</text>
+
+  <rect x="1090" y="568" width="290" height="96" rx="8" class="bx" stroke="#7c3aed"/>
+  <text x="1104" y="588" class="bh">Azure AI Search: policy RAG</text>
+  <text x="1104" y="610" class="bl">• Policies + ruleset YAML indexed</text>
+  <text x="1104" y="628" class="bl">• Answers consistent with the rules</text>
+  <text x="1104" y="646" class="bl">• Replaces AskQ2C</text>
+  <rect x="1090" y="674" width="290" height="96" rx="8" class="bx" stroke="#7c3aed"/>
+  <text x="1104" y="694" class="bh">Azure ML / Fabric: scores</text>
+  <text x="1104" y="716" class="bl">• Renewal risk triggers RenewalAgent</text>
+  <text x="1104" y="734" class="bl">• ML approval score: advisory only,</text>
+  <text x="1104" y="750" class="bl">   never used in rules (D14)</text>
+
+  <!-- Band 5 Data -->
+  <rect x="5" y="790" width="1390" height="180" rx="8" class="band"/>
+  <text x="20" y="808" class="bandlbl">DATA · AUDIT · OPERATIONS</text>
+  <rect x="20" y="818" width="350" height="142" rx="8" class="bx" stroke="#dc2626"/>
+  <text x="34" y="838" class="bh">Audit ledger: Azure SQL ledger tables</text>
+  <text x="34" y="860" class="bl">• Append-only, hash-chained, signed digests</text>
+  <text x="34" y="878" class="bl">• Every run, tool call, LLM call, rule evaluation,</text>
+  <text x="34" y="894" class="bl">   decision, waiver and HITL action</text>
+  <text x="34" y="912" class="bl">• Actor, timestamp, rationale (constraint 3)</text>
+  <text x="34" y="930" class="bl">• Successor of the POC SQLite hash chain</text>
+
+  <rect x="385" y="818" width="290" height="142" rx="8" class="bx" stroke="#7c3aed"/>
+  <text x="399" y="838" class="bh">Microsoft Fabric / OneLake</text>
+  <text x="399" y="860" class="bl">• Replay evals on historical quotes</text>
+  <text x="399" y="878" class="bl">• KPI semantic model for Power BI</text>
+  <text x="399" y="896" class="bl">• Deterministic post-audit sample feed</text>
+  <text x="399" y="914" class="bl">• Rejection reasons feed rule backlog</text>
+
+  <rect x="690" y="818" width="250" height="142" rx="8" class="bx" stroke="#334155"/>
+  <text x="704" y="838" class="bh">Git + CI/CD</text>
+  <text x="704" y="860" class="bl">• Ruleset versions + changelog</text>
+  <text x="704" y="878" class="bl">• Replay gate before release</text>
+  <text x="704" y="896" class="bl">• Prompts and tools versioned</text>
+  <text x="704" y="914" class="bl">• GCF approves ruleset PRs</text>
+
+  <rect x="955" y="818" width="215" height="142" rx="8" class="bx" stroke="#334155"/>
+  <text x="969" y="838" class="bh">App Insights / OTel</text>
+  <text x="969" y="860" class="bl">• Technical telemetry</text>
+  <text x="969" y="878" class="bl">• Latency, token cost, errors</text>
+  <text x="969" y="896" class="bl">• Separate from the</text>
+  <text x="969" y="912" class="bl">   business audit</text>
+
+  <rect x="1185" y="818" width="195" height="142" rx="8" class="bx" stroke="#65a30d"/>
+  <text x="1199" y="838" class="bh">ONE360</text>
+  <text x="1199" y="860" class="bl">• Contract history</text>
+  <text x="1199" y="878" class="bl">• Entitlements</text>
+  <text x="1199" y="894" class="bl">   (DATA_ERROR check)</text>
+  <text x="1199" y="912" class="bl">• Cloud tenants</text>
+
+  <!-- flow badges -->
+  <g>
+    <circle cx="436" cy="52" r="10" class="flow"/><text x="436" y="56" class="flown">1</text>
+    <circle cx="446" cy="582" r="10" class="flow"/><text x="446" y="586" class="flown">2</text>
+    <circle cx="306" cy="480" r="10" class="flow"/><text x="306" y="484" class="flown">3</text>
+    <circle cx="791" cy="582" r="10" class="flow"/><text x="791" y="586" class="flown">3</text>
+    <circle cx="1106" cy="262" r="10" class="flow"/><text x="1106" y="266" class="flown">4</text>
+    <circle cx="1366" cy="262" r="10" class="flow"/><text x="1366" y="266" class="flown">5</text>
+    <circle cx="751" cy="52" r="10" class="flow"/><text x="751" y="56" class="flown">6</text>
+    <circle cx="661" cy="832" r="10" class="flow"/><text x="661" y="836" class="flown">7</text>
+    <circle cx="926" cy="832" r="10" class="flow"/><text x="926" y="836" class="flown">8</text>
+  </g>
+</svg>
+</div>
+
+<h3>Key flows</h3>
+<table>
+  <tr><th>#</th><th>Flow</th><th>Implements</th></tr>
+  <tr><td>1</td><td>AE opens the quote. The Custom Page calls the Orchestrator through API Management with the user's Entra token (on-behalf-of), so the agent acts with the seller's permissions.</td><td>Seller experience</td></tr>
+  <tr><td>2</td><td>The agent reads the opportunity, account, catalogue and contract history (ONE360) through guarded tools. It writes draft lines to the D365 quote, tagged <code>agent_inferred</code>. Larger changes are written as <i>Proposed Fix</i> records.</td><td>No re-keying (D9)</td></tr>
+  <tr><td>3</td><td>Every quote save raises a Dataverse event. It goes through Service Bus to the Rules Service, and the report and hash are stored on the quote. The Custom Page shows the issues in plain language with the historical pass-through rate.</td><td>Validate at configuration time (D2, D4, D5, D11)</td></tr>
+  <tr><td>4</td><td>AE accepts or rejects fixes and attaches evidence (MCCA, SoW, SSP, variable consideration estimate). This is human only and logged to the ledger.</td><td>Tool guardrails, constraint 3</td></tr>
+  <tr><td>5</td><td>On submit, the gate plugin requires a report hash for the <i>current</i> revision. <code>route_approval</code> picks the DoA tier, Power Automate starts the chain, and shadow auto-approval eligibility is logged.</td><td>D1, D3, D7. Bypass prevention.</td></tr>
+  <tr><td>6</td><td>The approver decides in a Teams card. A waiver is accepted only from an Entra DoA group at or above the required tier, with a rationale. An offline approval becomes a structured record. Without that record it counts as a bypass.</td><td>D8</td></tr>
+  <tr><td>7</td><td>Ledger and Dataverse feed Fabric and Power BI KPIs. A deterministic post-audit sample (from <code>input_sha256</code>) goes to the GCF queue.</td><td>D7, D12, D13</td></tr>
+  <tr><td>8</td><td>A ruleset change is a Git PR. It is replayed against historical quotes, approved by GCF and published as a new immutable version. Every report carries the ruleset hash.</td><td>Governance, rollback</td></tr>
+</table>
+
+<!-- ============================================================ FATE -->
+<h2 id="fate">6. What stays, what goes</h2>
+<table>
+  <tr><th>System</th><th>Target</th><th>Replaced by / why</th><th>When</th><th>Transition note</th></tr>
+  <tr><td>Excel template</td><td><span class="pill p-retire">Retire</span></td><td>Indication generated from the D365 quote in "Indication" state (Word/PDF template). The price is right from the first offer.</td><td>Phase 1 (pilot)</td><td>Pilot AEs stop using it first. Track Excel offers that still appear.</td></tr>
+  <tr><td>Pricing App</td><td><span class="pill p-retire">Retire</span></td><td>Catalogue and price lists in Dataverse as the single source. R-DATA-004 enforces a match.</td><td>Phase 1–2</td><td>Data migration and ownership transfer first. Read-only for one quarter.</td></tr>
+  <tr><td>Deal Modelling Tool</td><td><span class="pill p-retire">Retire</span></td><td>Ramp simulation as an agent tool + PCF preview. The phasing rule lives in the Rules Service.</td><td>Phase 2</td><td>FBS validates parity on complex deals.</td></tr>
+  <tr><td>AskQ2C</td><td><span class="pill p-retire">Retire</span></td><td>Policy Q&amp;A agent with RAG over policies and the ruleset itself</td><td>Phase 2</td><td>Run both and compare answers on edge cases.</td></tr>
+  <tr><td>DHI</td><td><span class="pill p-replace">Replace</span></td><td>Rules Service: versioned, explainable, linked to the BOM line or field</td><td>Parallel in Phase 1, retire in Phase 2</td><td>Map DHI-* to R-* codes and measure agreement before switching.</td></tr>
+  <tr><td>ServiceNow</td><td><span class="pill p-replace">Narrow</span></td><td>Removing an AI unit becomes an in-quote action with a rationale. ServiceNow stays for real IT incidents.</td><td>Phase 1</td><td>Agent failures and gate outages open tickets automatically.</td></tr>
+  <tr><td>ML approval score</td><td><span class="pill p-replace">Isolate</span></td><td>Advisory only, accuracy reported, never in rules (D14). Explanations come from the rules instead.</td><td>Phase 1</td><td>Data Science (James Kaur) owns it.</td></tr>
+  <tr><td>E-mail approvals / offline calls</td><td><span class="pill p-retire">Retire</span></td><td>Teams Adaptive Cards + structured offline approval record</td><td>Phase 1</td><td>An unrecorded approval is reported as a bypass.</td></tr>
+  <tr><td>Streamlit (POC)</td><td><span class="pill p-retire">Retire</span></td><td>Custom Page + PCF for sellers, Power BI for GCF</td><td>After Phase 1</td><td>Kept as the rules lab and demo until Power BI is ready.</td></tr>
+  <tr><td>SQLite audit (POC)</td><td><span class="pill p-replace">Replace</span></td><td>Azure SQL ledger tables, with the same event model and hash chain</td><td>Phase 1</td><td>Schema is portable 1:1.</td></tr>
+  <tr><td>D365 Sales, D365 Quote/CPQ</td><td><span class="pill p-keep">Keep</span></td><td>System of record (constraint 2). Extended with a Custom Page, PCF, gate plugin and new tables.</td><td>none</td><td>CPQ adapter isolates the ISV/native question.</td></tr>
+  <tr><td>ONE360, DocuSign, M365</td><td><span class="pill p-keep">Keep</span></td><td>ONE360 becomes the entitlement source for DATA_ERROR checks.</td><td>none</td><td>none</td></tr>
+  <tr><td>Rules Service, Agent Orchestrator, Fabric, AI Search</td><td><span class="pill p-new">New</span></td><td>Productionised from the POC packages <code>rules/</code>, <code>agents/</code>, <code>evals/</code></td><td>Phase 1–2</td><td>none</td></tr>
+</table>
+
+<!-- ============================================================ DECISIONS -->
+<h2 id="decisions">7. Architecture decisions</h2>
+<table>
+  <tr><th>ID</th><th>Decision</th><th>Rationale</th><th>Alternatives rejected</th></tr>
+  <tr><td>AD-1</td><td>The draft is a <b>native D365 quote in Draft state</b>. Agent proposals live in a <i>Proposed Fix</i> table and are applied only after human acceptance.</td><td>No parallel data model, no re-keying, no 6 h sync drift. HITL and <code>agent_inferred</code> tags make agent writes visible.</td><td>A separate staging "Quote Draft" table promoted at submit. It adds a second model and reintroduces transcription.</td></tr>
+  <tr><td>AD-2</td><td>The UI lives <b>inside D365</b>: a Custom Page as the container, PCF (React) for heavy widgets, and the Copilot side pane for chat. Approvers use Teams Adaptive Cards.</td><td>Sellers already ignore three tools (Lars). Zero new places to go. A canvas page alone is too weak for the BOM diff and ramp preview.</td><td>Keeping Streamlit or another standalone web app means more context switching and its own auth.</td></tr>
+  <tr><td>AD-3</td><td><b>The LLM proposes, the Rules Service decides.</b> Deterministic, versioned and immutable YAML. It replaces DHI after a parallel run.</td><td>Auditable, reproducible (byte-identical reports) and explainable. The CFO and auditors can rely on it.</td><td>An LLM as judge of validity cannot be audited and is not reproducible.</td></tr>
+  <tr><td>AD-4</td><td>Agents run on <b>Microsoft Agent Framework on Azure Container Apps</b>. Copilot Studio is only a channel.</td><td>Reuses the POC code. Guardrails stay in our tool code. Full control over middleware, audit and fallback.</td><td>Foundry Agent Service (managed): revisit once guardrail and middleware hooks reach parity. Copilot Studio as the brain: guardrails would end up in prompts.</td></tr>
+  <tr><td>AD-5</td><td>The <b>submission gate fails closed</b>. There is a GCF break-glass path with a logged rationale.</td><td>This is the technical lever against bypasses (3.4% → &lt;1%). Break-glass keeps quarter-end alive and stays visible.</td><td>Advisory-only validation keeps today's bypass pattern.</td></tr>
+  <tr><td>AD-6</td><td>Audit uses <b>Azure SQL ledger tables</b>.</td><td>Native append-only storage and cryptographic digests, the same model as the POC hash chain.</td><td>Dataverse auditing has no chain and its retention can be changed. Immutable Blob is hard to query.</td></tr>
+  <tr><td>AD-7</td><td>Auto-approval runs in <b>shadow mode</b> until the CFO signs off. Switching to live needs a new ruleset version.</td><td>D1, and the open accountability question.</td><td>Going live now would assume a governance decision that has not been made.</td></tr>
+  <tr><td>AD-8</td><td>A <b>CPQ adapter</b> sits between our tools and the gate on one side and the quote API on the other.</td><td>"D365 CPQ" may be native Sales quotes or an ISV product. Only the adapter changes.</td><td>Binding directly to one vendor's schema.</td></tr>
+  <tr><td>AD-9</td><td>The <b>ML score is advisory and isolated</b>.</td><td>45% accurate on this data and unexplained (D14).</td><td>Feeding it into routing.</td></tr>
+</table>
+
+<!-- ============================================================ GUARDRAILS -->
+<h2 id="guardrails">8. Human in the loop, guardrails and failure modes</h2>
+<div class="grid g2">
+  <div class="card">
+    <h4>Human-in-the-loop touchpoints</h4>
+    <ul>
+      <li><b>AE / CRE:</b> accept or reject each proposed fix, attach evidence and attestations, and make the final submit decision (including "submit requesting waiver").</li>
+      <li><b>Approver (DoA tier):</b> approve or reject with a reason code. Only an approver whose tier is at or above the required tier can waive a blocker, and needs a rationale.</li>
+      <li><b>GCF:</b> post-audit of sampled auto-approval-eligible quotes, ruleset PR approval, break-glass at the gate.</li>
+      <li><b>After approval:</b> admin edits (typos, contacts, notes) are logged without re-approval. Price, quantity, terms, billing and close date require re-approval (D6).</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h4>Guardrails enforced in code</h4>
+    <ul>
+      <li>Agent tools can change commercial content only. They can never set evidence, attestations or waivers.</li>
+      <li>Prices always come from the catalogue. R-DATA-004 fails any line that differs.</li>
+      <li>The agent never presents shadow auto-approval as an approval.</li>
+      <li>The agent acts with the seller's identity (on-behalf-of), not as a super-user.</li>
+      <li>Content Safety and prompt shields check free text and customer documents.</li>
+      <li>The agent cannot write to the ledger directly. Middleware records what it did.</li>
+    </ul>
+  </div>
+</div>
+
+<h3>Failure modes</h3>
+<table>
+  <tr><th>Failure</th><th>Behaviour</th></tr>
+  <tr><td>LLM unavailable, slow or wrong</td><td>Deterministic draft, rules and a deterministic narrative still work (as in the POC). Wrong proposals are caught by the Rules Service and HITL.</td></tr>
+  <tr><td>Rules Service down</td><td>The gate fails closed. Drafting continues. GCF break-glass is available, logged and reported as a waiver-class event.</td></tr>
+  <tr><td>Ruleset bug</td><td>Roll back to the previous immutable version. Reports carry the ruleset hash, so affected quotes can be found. Replay runs before every release.</td></tr>
+  <tr><td>Wrong auto-approval (once live)</td><td>The deterministic post-audit sample finds it. Accountability is an open question (section 11). Until it is answered, shadow mode only.</td></tr>
+  <tr><td>Quarter-end spike (38% of deals in the last 3 days)</td><td>Container Apps and APIM autoscale. Pre-validated quotes shorten approver time. The approver queue is ordered by close date and ACV.</td></tr>
+  <tr><td>CPQ / Dataverse API change</td><td>Contained in the CPQ adapter. Contract tests run in CI.</td></tr>
+  <tr><td>Offline approval</td><td>The approver records it in a structured form. If no record exists, the quote is reported as a bypass in KPIs and replay.</td></tr>
+  <tr><td>Seller works around the tool</td><td>The gate prevents unvalidated submits. A fast route outside the catalogue (DoA chain) exists, so blocking does not force workarounds. Adoption is tracked as a KPI.</td></tr>
+</table>
+
+<!-- ============================================================ ROADMAP -->
+<h2 id="roadmap">9. Roadmap</h2>
+<div class="grid" style="grid-template-columns:repeat(4,1fr)">
+  <div class="card phase-poc">
+    <h4>POC (today)</h4><div class="when">see docs/architecture.md</div>
+    <ul>
+      <li>Streamlit UI</li>
+      <li>CSV mock of D365</li>
+      <li>Rules Service, ruleset v1.2.0 (shadow)</li>
+      <li>Agent Framework + Foundry models</li>
+      <li>SQLite hash-chained audit</li>
+      <li>Replay evals on historical quotes</li>
+    </ul>
+  </div>
+  <div class="card phase-1">
+    <h4>Phase 1: 90 days, DACH pilot</h4><div class="when">€2.5M provisional</div>
+    <ul>
+      <li>Custom Page + PCF Draft Assistant in D365</li>
+      <li>Rules Service and agents on Container Apps behind APIM</li>
+      <li>Catalogue and prices in Dataverse, R-DATA-004 live</li>
+      <li>Gate in advisory mode, then enforcing</li>
+      <li>Excel offer retired for pilot AEs</li>
+      <li>AI unit removal in the quote, no ServiceNow ticket</li>
+      <li>Teams approval cards, offline approval capture</li>
+      <li>Azure SQL ledger</li>
+      <li>DHI in parallel with DHI → R mapping</li>
+      <li>Shadow auto-approval + post-audit queue in Power BI</li>
+    </ul>
+    <p class="when"><b>Exit criteria (Sasha):</b> works on real DACH data, recovered ARR estimate, sellers using it without a mandate.</p>
+  </div>
+  <div class="card phase-2">
+    <h4>Phase 2: months 4–9</h4>
+    <ul>
+      <li>Pricing App, DMT, AskQ2C and DHI retired after parity</li>
+      <li>Auto-approval live (new ruleset version) after CFO sign-off</li>
+      <li>Proactive RenewalAgent on risk signals</li>
+      <li>Entitlement check via ONE360</li>
+      <li>Rollout to North America, Benelux, Nordics and ANZ (geo params in the ruleset)</li>
+    </ul>
+  </div>
+  <div class="card phase-t">
+    <h4>Target: 12–18 months</h4>
+    <ul>
+      <li>All five geographies on one platform</li>
+      <li>Pre-approved configuration catalogue for Corporate (Direction F) with a fast route outside it</li>
+      <li>Zero-touch approval inside a tier for low-risk deals</li>
+      <li>Rejection reasons feed the rule backlog continuously</li>
+      <li>Streamlit decommissioned</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============================================================ KPI -->
+<h2 id="kpi">10. KPIs and the architectural lever behind each</h2>
+<table class="kpi">
+  <tr><th>KPI</th><th>Current</th><th>Target</th><th>Lever in this architecture</th></tr>
+  <tr><td>First-pass approval rate</td><td>54% (GCF), 33% on the extract</td><td>80%</td><td>Validation on every save. Fix plan before submit.</td></tr>
+  <tr><td>Quote-to-approval cycle time</td><td>9.2 days</td><td>4.0 days</td><td>Fewer rework loops, Teams cards, pre-digested summary</td></tr>
+  <tr><td>Median re-submissions</td><td>1.8</td><td>0.5</td><td>DATA_ERROR and LEP errors caught before submit</td></tr>
+  <tr><td>Approvals per revision</td><td>derived (D13)</td><td>≤ DoA mandate (benchmark 1.3 / 1.0)</td><td>Routing shows the mandated tier, so habit approvals become visible</td></tr>
+  <tr><td>Auto-approval rate</td><td>12%</td><td>35%</td><td>Shadow eligibility measured now, switched on after CFO sign-off</td></tr>
+  <tr><td>AE time on quote admin</td><td>6.4 h</td><td>2.5 h</td><td>No Excel, no re-keying, no tickets, explained flags</td></tr>
+  <tr><td>FBS cost per quote</td><td>€380</td><td>€150</td><td>Agent handles calculation and flag decoding. FBS focuses on complex deals.</td></tr>
+  <tr><td>Approval bypass rate</td><td>3.4%</td><td>&lt;1%</td><td>Fail-closed gate, structured offline approvals, ledger</td></tr>
+  <tr><td>ASC 606 compliance at quote time</td><td>not enforced</td><td>100% of sub/consumption quotes</td><td>R-606-001 (SSP), R-606-003 (variable consideration)</td></tr>
+  <tr><td>Renewal churn (ACV)</td><td>4.1%</td><td>&lt;1.5%</td><td>Proactive RenewalAgent, renewal track in the rules</td></tr>
+</table>
+
+<!-- ============================================================ OPEN -->
+<h2 id="open">11. Open questions that affect the architecture</h2>
+<table>
+  <tr><th>Question</th><th>Owner</th><th>Architectural impact</th></tr>
+  <tr><td>Who is accountable for a wrong auto-approval?</td><td>CFO / GCF</td><td>Blocks the switch from shadow to live</td></tr>
+  <tr><td>CFO sign-off on the threshold (€250k) and governance</td><td>CFO</td><td>New ruleset version with <code>mode: live</code></td></tr>
+  <tr><td>Is "D365 CPQ" native Sales quotes or an ISV product?</td><td>IT / D365 platform team</td><td>Scope of the CPQ adapter and gate plugin</td></tr>
+  <tr><td>Billing frequency field (not in CPQ today)</td><td>CPQ owner</td><td>"Billing change" trigger is approximated until the field exists</td></tr>
+  <tr><td>Entitlement source for DATA_ERROR</td><td>ONE360 owner</td><td>An ONE360 integration is needed in Phase 2</td></tr>
+  <tr><td>High-risk customer threshold (assumed risk ≥ 0.7), post-audit sample rate (assumed 10%)</td><td>GCF</td><td>Ruleset parameters only, no code change</td></tr>
+  <tr><td>Do perpetual SKUs need SSP evidence?</td><td>VP Commercial Finance</td><td>Ruleset parameter</td></tr>
+  <tr><td>Pricing App and DMT ownership after retirement</td><td>Pricing / FBS leads</td><td>Catalogue data stewardship in Dataverse</td></tr>
+</table>
+
+</main>
+<footer>
+  Nexlara Quote Draft Assistant: target architecture. All data in the POC is synthetic. The POC architecture is in
+  <code>docs/architecture.md</code>, business decisions are in <code>docs-oryginal/business-answers.md</code>.
+</footer>
+</body>
+</html>

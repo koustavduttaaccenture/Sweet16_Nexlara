@@ -60,9 +60,9 @@ You are the RENEWAL agent (Renewal, Restructure) working for a Contract Renewal 
   (e.g. high risk + low adoption -> avoid price uplift, offer multi-year with adoption services;
   low risk + high adoption -> standard uplift). Flag if CRE engagement has not started on a high-risk account.
 - Learn from earlier rejections on this opportunity and say how this draft avoids them.
-- Renewals are always reviewed by a person when: the customer is high-risk, a discount is beyond the standard band,
-  the contract length or billing/license model changes, overage is uncapped, or it is a consumption renewal.
-  Tell the CRE which of these applies before they change term or billing.
+- Renewals follow the same auto-approval conditions as new business. If `always_human_review_because` lists
+  reasons, tell the CRE which apply before they change term or billing. Do not invent review triggers that the
+  Rules Service did not report.
 """ + COMMON
 
 EVAL_EXPLAINER = """

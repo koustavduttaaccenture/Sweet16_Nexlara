@@ -234,8 +234,8 @@ def hitl_waive_blocker(run_id: str, actor_id: str, actor_role: str, draft: Quote
 
 def hitl_amend_after_approval(run_id: str, actor_id: str, approved: QuoteDraft, changes: dict, rationale: str
                               ) -> tuple[QuoteDraft, dict, RuleReport | None]:
-    """Change an approved quote. Typos / contact details are administrative (logged: who, what, when, why);
-    anything touching price, quantity, terms, billing or dates (incl. close date) requires re-approval."""
+    """Change an approved quote (logged: who, what, when, why). Only fields the active ruleset lists as
+    administrative skip re-approval; v1.3.0 lists none (every new revision goes back into the chain)."""
     if not (rationale or "").strip():
         raise ValueError("A rationale is required for every change after approval.")
     rules = RulesService()

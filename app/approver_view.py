@@ -14,7 +14,7 @@ import streamlit as st
 import ui_common as ui
 from nexlara.audit.store import run_context
 from nexlara.renewals.approvals import (APPROVED, EXTRA_APPROVERS, REJECTED, WAITING, Submission, all_submissions,
-                                        decide)
+                                        decide, superseded)
 from nexlara.renewals.readiness import REQUIRED, readiness
 from nexlara.rules.service import RulesService
 
@@ -58,6 +58,8 @@ def render(*, store, repo, approvers, opps, as_of, ooo, keep, save):
 
     by_opp = {o.opp_id: o for o in opps}
     subs = all_submissions(store, repo, set(by_opp), approvers, as_of, ooo)
+    gone = superseded(subs)  # replaced by a resubmit: no longer waiting anywhere
+    subs = [s for s in subs if s.sub_id not in gone or s.status != WAITING]
     waiting = [s for s in subs if s.status == WAITING and _mine(s, me, my_role, rules)]
     decided = [s for s in subs if s.decided_by == me]
 

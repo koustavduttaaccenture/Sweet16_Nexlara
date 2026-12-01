@@ -19,7 +19,7 @@ from nexlara.config import get_settings
 from nexlara.data.renewals import load_renewals
 from nexlara.data.repo import get_repo
 from nexlara.renewals.approvals import APPROVED, REJECTED, WAITING, all_submissions, latest_by_opp, submit
-from nexlara.renewals.approvers import latest_ooo, load_approvers, resolve_active
+from nexlara.renewals.approvers import available_approvers, chosen_by_ae, latest_ooo, load_approvers, resolve_active
 from nexlara.renewals.prefill import find_renewal, prefill_renewal
 from nexlara.renewals.readiness import REQUIRED, REVENUE, REVIEW, SUGGEST, readiness
 from nexlara.rules.fixer import add_years
@@ -319,17 +319,45 @@ with left:
         ooo_now = latest_ooo(store.table_rows("approver_ooo"))
         last = latest_by_opp(all_submissions(store, repo, {opp_id}, approvers, as_of, ooo_now)).get(opp_id)
         last = last if last is not None and last.source == "app" else None
-        if last is not None and last.status == WAITING:
-            st.info(f"Submitted ({last.sub_id}) to {last.approver_id or 'nobody'}: waiting for a decision.")
+        tier = report.routing.tier
+        role_queue = tier in ("MU CFO", "Board")  # routed to the role, not to a named approver
+        # A First Approver submission with nobody routed waits in no inbox: let the AE resubmit it to someone.
+        orphan = (last is not None and last.status == WAITING and not last.approver_id
+                  and last.tier not in ("MU CFO", "Board"))
+        if orphan:
+            st.warning(f"Submitted ({last.sub_id}) but routed to nobody, so no approver can see it. "
+                       "Pick an approver below and resubmit.")
+        elif last is not None and last.status == WAITING:
+            who = last.tier if last.tier in ("MU CFO", "Board") and not last.approver_id else last.approver_id
+            st.info(f"Submitted ({last.sub_id}) to {who}: waiting for a decision.")
         elif last is not None and last.status == APPROVED:
             st.success(f"Approved by {last.decided_by}. Any further change needs re-approval.")
         elif last is not None and last.status == REJECTED:
             st.warning(f"Rejected by {last.decided_by}: {last.decision_rationale}. Fix it and resubmit.")
+
+        routed = resolve_active(opp.primary_approver, approvers, as_of, ooo_now)
+        act, no_one = routed, False
+        if role_queue:
+            st.caption(f"Goes to the {tier} queue (required tier for this quote).")
+        elif routed.approver_id:
+            st.caption(f"Goes to {routed.name} ({routed.approver_id})"
+                       + (f", secondary: {routed.reason}" if routed.switched else ", the primary approver") + ".")
+        else:
+            pool = available_approvers(approvers, as_of, ooo_now)
+            why = routed.reason or "there is no prior quote on this opportunity, so the data names no approver"
+            pick = st.selectbox(f"Approver (routing found nobody: {why})", [None] + [a.approver_id for a in pool],
+                                key=f"pick_appr_{opp_id}", format_func=lambda i: "Choose an approver" if i is None
+                                else f"{approvers[i].name} ({i})")
+            if pick:
+                act = chosen_by_ae(approvers[pick], routed)
+            no_one = pick is None
+            if not pool:
+                st.markdown("<div class='c-bad nx-note'>No First Approver is available (all OOO).</div>",
+                            unsafe_allow_html=True)
         note = st.text_area("Note for approvers", key=f"note_{opp_id}", height=90)
-        waiting = last is not None and last.status == WAITING
+        waiting = last is not None and last.status == WAITING and not orphan
         label = "Resubmit for approval" if last is not None else "Submit for approval"
-        if st.button(label, type="primary", disabled=bool(blockers) or waiting):
-            act = resolve_active(opp.primary_approver, approvers, as_of, ooo_now)
+        if st.button(label, type="primary", disabled=bool(blockers) or waiting or no_one):
             submit(store, run_id=st_["run_id"], actor=actor, opp_id=opp_id, draft=draft, report=report,
                    current_arr=opp.current_arr, active=act, note=note)
             st.rerun()

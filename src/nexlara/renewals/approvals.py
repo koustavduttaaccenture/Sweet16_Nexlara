@@ -113,9 +113,18 @@ def all_submissions(store: AuditStore, repo: D365Repository, renewal_opp_ids: se
 def latest_by_opp(subs: list[Submission]) -> dict[str, Submission]:
     """Most recent submission per opportunity (app submissions are newer than historical ones)."""
     out: dict[str, Submission] = {}
-    for s in sorted(subs, key=lambda s: (s.source == "app", s.created_at)):
+    for s in sorted(subs, key=lambda s: (s.source == "app", s.created_at, s.sub_id)):
         out[s.opp_id] = s
     return out
+
+
+def superseded(subs: list[Submission]) -> set[str]:
+    """App submissions replaced by a newer app submission on the same opportunity (e.g. a resubmit of one that
+    was routed to nobody). They stay in the append-only table but no longer wait in any inbox."""
+    newest: dict[str, Submission] = {}
+    for s in sorted((s for s in subs if s.source == "app"), key=lambda s: (s.created_at, s.sub_id)):
+        newest[s.opp_id] = s
+    return {s.sub_id for s in subs if s.source == "app" and newest[s.opp_id].sub_id != s.sub_id}
 
 
 QUOTE_STATUS = {WAITING: "Submitted", APPROVED: "Approved", REJECTED: "Rejected"}

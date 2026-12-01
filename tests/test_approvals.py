@@ -65,3 +65,30 @@ def test_submit_routes_to_secondary_when_primary_ooo_then_approve(env):
     assert latest.status == REJECTED and latest.decision_rationale == "attach the SSP schedule"
     assert derive_next_action(o.stage, "Rejected").action_type == "continue_requote"
     assert store.verify_all()["approval_decisions"][0] and store.verify_all()["submissions"][0]
+
+
+def test_no_prior_quote_routes_to_nobody_until_the_ae_picks_and_resubmits(env):
+    from nexlara.renewals.approvals import superseded
+    from nexlara.renewals.approvers import available_approvers, chosen_by_ae
+
+    store, repo, ap, ids = env
+    o = find_renewal(repo, "OPP-2025-00002", AS_OF)
+    assert o.primary_approver is None
+    routed = resolve_active(o.primary_approver, ap, AS_OF)
+    assert routed.approver_id is None
+    p = prefill_renewal(repo, o, ap, AS_OF)
+    rep = RulesService().validate(p.draft)
+    run_id = store.create_run(kind="draft", title="t", deal_type="Renewal", actor_id="AE-012")
+    kw = dict(run_id=run_id, actor="AE-012", opp_id=o.opp_id, draft=p.draft, report=rep, current_arr=o.current_arr,
+              note="")
+    orphan = submit(store, active=routed, **kw)  # what the app used to do
+
+    pool = available_approvers(ap, AS_OF, {"APPR-001": OooWindow(True, None, None)})
+    assert pool and "APPR-001" not in [a.approver_id for a in pool]
+    act = chosen_by_ae(pool[0], routed)
+    assert act.approver_id == pool[0].approver_id and act.reason.startswith("chosen by AE: no primary approver")
+    sid = submit(store, active=act, **kw)
+
+    subs = all_submissions(store, repo, ids, ap, AS_OF, {})
+    assert superseded(subs) == {orphan}
+    assert latest_by_opp(subs)[o.opp_id].sub_id == sid

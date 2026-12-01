@@ -97,3 +97,16 @@ def resolve_active(primary_id: str | None, approvers: dict[str, Approver], on: d
     if secondary is None or ooo_window(secondary, overrides).covers(on):
         return ActiveApprover(None, None, primary_id, False, reason, "No approver available")
     return ActiveApprover(secondary.approver_id, secondary.name, primary_id, True, reason, None)
+
+
+def available_approvers(approvers: dict[str, Approver], on: date,
+                        overrides: dict[str, OooWindow] | None = None, tier: str = "First Approver") -> list[Approver]:
+    """Approvers of ``tier`` who are not OOO on ``on``: the AE's choice when routing finds nobody."""
+    overrides = overrides or {}
+    return [a for a in approvers.values() if a.tier == tier and not ooo_window(a, overrides).covers(on)]
+
+
+def chosen_by_ae(approver: Approver, routed: ActiveApprover) -> ActiveApprover:
+    """The AE picked ``approver`` because routing found nobody; the reason says why, for the audit trail."""
+    why = routed.reason or "no primary approver in the data (no prior quote on the opportunity)"
+    return ActiveApprover(approver.approver_id, approver.name, routed.primary_id, False, f"chosen by AE: {why}", None)

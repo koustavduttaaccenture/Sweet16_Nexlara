@@ -45,3 +45,6 @@ v1.2.0 stays published (immutable) and still evaluates as before.
 10. **Entitlement checks** for DATA_ERROR need a source that the extract does not have.
 11. **Pending stakeholder releases** ("let me check what I can share"): which of the 13 blocker approvals were waivers
     vs bypasses (Priya Nair); offline approval log and SPIFF/compensation detail (Lars Brandt).
+12. **Renewal with no approver in the data** (no prior quote on the opportunity, or primary and secondary
+    both OOO): the POC lets the AE pick any available First Approver and logs it as "chosen by AE". Confirm who
+    should own these (e.g. a regional queue or the AE's manager) instead of a free choice.

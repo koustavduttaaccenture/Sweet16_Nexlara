@@ -16,8 +16,10 @@ from pydantic import BaseModel, Field
 from nexlara.data.repo import D365Repository, _date, _none
 
 RENEWAL_MOTION = "Renewal"
-# ASSUMED risk bands on renewal_risk_score (the brief gives no bands); shown as High / Medium / Low.
-RISK_HIGH, RISK_MEDIUM = 0.7, 0.4
+# Bands set from the data by the business (renewal_risk_signals.csv methodology):
+RISK_HIGH, RISK_MEDIUM = 0.70, 0.40          # risk level on the file's own renewal_risk_score
+ADOPTION_LOW, ADOPTION_WATCH = 0.40, 0.55    # <0.40 Low (bottom 20%), 0.40-0.54 Watch, >=0.55 Healthy
+NPS_LOW = 13                                 # NPS <13 is the bottom 40% of accounts
 
 
 class RenewalOpp(BaseModel):
@@ -36,6 +38,8 @@ class RenewalOpp(BaseModel):
     risk_level: str | None = None
     opp_risk_score: float | None = None          # the (different) score on the opportunity record
     adoption_score: float | None = None
+    adoption_level: str | None = None            # Low | Watch | Healthy
+    engagement_level: str | None = None          # Disengaged | Cooling | Engaged
     nps: float | None = None
     cre_engagement_started: bool | None = None
     competitive_threat: bool | None = None
@@ -55,6 +59,20 @@ def risk_level(score: float | None) -> str | None:
     if score is None:
         return None
     return "High" if score >= RISK_HIGH else "Medium" if score >= RISK_MEDIUM else "Low"
+
+
+def adoption_level(score: float | None) -> str | None:
+    if score is None:
+        return None
+    return "Low" if score < ADOPTION_LOW else "Watch" if score < ADOPTION_WATCH else "Healthy"
+
+
+def engagement_level(cre_started: bool | None, nps: float | None) -> str | None:
+    """Engaged = CRE engaged and NPS >= 13; Disengaged = neither; Cooling = exactly one of the two."""
+    if cre_started is None or nps is None:
+        return None
+    good = int(bool(cre_started)) + int(nps >= NPS_LOW)
+    return "Engaged" if good == 2 else "Disengaged" if good == 0 else "Cooling"
 
 
 def pick_contract(rows: list[dict[str, Any]], as_of: date) -> tuple[dict[str, Any] | None, int]:
@@ -109,6 +127,9 @@ def load_renewals(repo: D365Repository, as_of: date) -> RenewalsResult:
             risk_score=score, risk_level=risk_level(score),
             opp_risk_score=float(o["renewal_risk_score"]) if o.get("renewal_risk_score") is not None else None,
             adoption_score=contract.get("product_adoption_score") if contract else None,
+            adoption_level=adoption_level(contract.get("product_adoption_score")) if contract else None,
+            engagement_level=(engagement_level(bool(contract["cre_engagement_started"]), contract.get("nps_last_survey"))
+                              if contract else None),
             nps=contract.get("nps_last_survey") if contract else None,
             cre_engagement_started=bool(contract["cre_engagement_started"]) if contract else None,
             competitive_threat=bool(contract["competitive_threat_flag"]) if contract else None,

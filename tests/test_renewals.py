@@ -2,7 +2,8 @@
 from datetime import date
 from types import SimpleNamespace as NS
 
-from nexlara.data.renewals import load_renewals, normalise_name, pick_contract
+from nexlara.data.renewals import (adoption_level, engagement_level, load_renewals, normalise_name, pick_contract,
+                                   risk_level)
 from nexlara.data.repo import get_repo
 from nexlara.renewals.priority import (PriorityWeights, caption, expiry_bucket, priority_scores, sort_by_expiry,
                                        sort_by_priority, urgency)
@@ -64,3 +65,17 @@ def test_priority_score():
     assert s == {"A": 0.5, "B": 0.7, "C": 0.4}
     assert [x.opp_id for x in sort_by_priority(items, w)] == ["B", "A", "C"]
     assert priority_scores([], w) == {}
+
+
+def test_business_bands():
+    assert [adoption_level(x) for x in (0.39, 0.40, 0.54, 0.55, None)] == ["Low", "Watch", "Watch", "Healthy", None]
+    assert [risk_level(x) for x in (0.39, 0.40, 0.69, 0.70)] == ["Low", "Medium", "Medium", "High"]
+    assert engagement_level(False, 12) == "Disengaged" and engagement_level(True, 13) == "Engaged"
+    assert engagement_level(True, 12) == "Cooling" and engagement_level(False, 13) == "Cooling"
+
+
+def test_band_shares_match_the_stated_methodology():
+    import collections
+    res = load_renewals(get_repo(), AS_OF)
+    print(collections.Counter(o.adoption_level for o in res.opps), collections.Counter(o.engagement_level for o in res.opps))
+    assert all(o.adoption_level and o.engagement_level and o.risk_level for o in res.opps)

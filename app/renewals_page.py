@@ -5,13 +5,17 @@ Filters and sort live in session state, so "Back to Renewals" returns to the sam
 """
 from __future__ import annotations
 
+import datetime as dt
 import html
 from datetime import date
 
 import ui_common as ui  # noqa: I001  (sets sys.path)
 import streamlit as st
 
+from nexlara.audit.store import get_store, log_event, run_context
 from nexlara.config import get_settings
+from nexlara.ids import new_id
+from nexlara.renewals.approvers import ActiveApprover, latest_ooo, load_approvers, resolve_active
 from nexlara.data.renewals import RenewalOpp, load_renewals
 from nexlara.data.repo import get_repo
 from nexlara.renewals.next_action import LABELS, derive_next_action
@@ -23,10 +27,9 @@ SORTS = {"expiry": "Expiry, then ARR", "priority": "Priority score"}
 RISK_PILL = {"High": "bad", "Medium": "warn", "Low": "good"}
 ADOPTION_PILL = {"Low": "bad", "Watch": "warn", "Healthy": "good"}
 ENGAGEMENT_PILL = {"Disengaged": "bad", "Cooling": "warn", "Engaged": "good"}
-COLUMNS = [("Account", 2.1), ("Opportunity ID", 1.45), ("Contract expiry", 1.1), ("Days to expiry", 1.0),
-           ("Current ARR (EUR)", 1.15), ("Renewal risk", 1.0), ("Adoption", 1.0), ("Engagement", 1.15),
-           ("Products", 1.3), ("Primary approver", 1.05), ("Secondary approver", 1.1), ("NEXT ACTION", 1.65),
-           ("Status", 1.45), ("AI cost so far", 0.85)]
+COLUMNS = [("Account", 2.3), ("Opportunity ID", 1.45), ("Days to expiry", 1.05), ("Current ARR (EUR)", 1.15),
+           ("Renewal risk", 1.0), ("Adoption", 1.0), ("Engagement", 1.2), ("Approver", 1.6), ("NEXT ACTION", 1.65),
+           ("Status", 1.5), ("AI cost so far", 0.85)]
 
 CSS = """<style>
 .nx-h { font-size:.72rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#5b6273; }
@@ -106,7 +109,20 @@ def _status(o: RenewalOpp) -> str:
     return f"{_e(o.stage)}{q}"
 
 
-def _cells(o: RenewalOpp) -> list[str]:
+def _approver(a: ActiveApprover) -> str:
+    tip = "title='Approver names and secondary assignments are ASSUMED placeholders until confirmed'"
+    if a.blocker:
+        return (f"<span class='nx-pill bad'>{_e(a.blocker)}</span>"
+                f"<div class='nx-note'>{_e(a.primary_id)}: {_e(a.reason)}; secondary also out</div>")
+    if not a.approver_id:
+        return "<span class='nx-note'>not assigned</span>"
+    if a.switched:
+        return (f"<span {tip}><b>{_e(a.name)}</b> <span class='nx-pill accent'>secondary</span></span>"
+                f"<div class='nx-note'>{_e(a.primary_id)} {_e(a.reason)}</div>")
+    return f"<span {tip}><b>{_e(a.name)}</b></span><div class='nx-note'>primary · {_e(a.approver_id)}</div>"
+
+
+def _cells(o: RenewalOpp, ap: ActiveApprover) -> list[str]:
     weak = "" if o.match_quality == "exact" else ' <span class="nx-pill warn" title="matched by account name only">weak match</span>'
     more = f'<div class="nx-note">+{o.other_contracts} other contract(s)</div>' if o.other_contracts else ""
     cre = "CRE engaged" if o.cre_engagement_started else "CRE not started"
@@ -114,17 +130,13 @@ def _cells(o: RenewalOpp) -> list[str]:
     return [
         f"<b>{_e(o.account_name)}</b>{weak}<div class='nx-note'>{_e(o.segment)} · {_e(o.geography)} · {_e(o.owner_ae)}</div>{more}",
         f"<span class='nx-note'>{_e(o.opp_id)}</span>",
-        _e(o.contract_expiry.isoformat() if o.contract_expiry else "-"),
         _days(o.days_to_expiry),
         f"<div class='nx-num'><b>{ui.eur(o.current_arr)}</b></div>",
         _pill(o.risk_level, RISK_PILL.get(o.risk_level or "", ""), f"score {o.risk_score:.2f}" if o.risk_score is not None else ""),
         _pill(o.adoption_level, ADOPTION_PILL.get(o.adoption_level or "", ""),
               f"score {o.adoption_score:.2f}" if o.adoption_score is not None else ""),
         _pill(o.engagement_level, ENGAGEMENT_PILL.get(o.engagement_level or "", ""), f"{nps} · {cre}"),
-        _e(", ".join(o.products)) or "-",
-        f"<b>{_e(o.primary_approver)}</b><div class='nx-note'>active</div>" if o.primary_approver
-        else "<span class='nx-note'>not assigned</span>",
-        "<span class='nx-note' title='Secondary approvers are placeholders until confirmed'>not set (ASSUMED)</span>",
+        _approver(ap),
         None,  # NEXT ACTION is a real button
         _status(o),
         "<span class='nx-note' title='Cost tracking is added in Step 12'>-</span>",
@@ -162,6 +174,11 @@ rows_raw, filter_used = _load(ss["w_rw_as_of"].isoformat())
 opps = [RenewalOpp(**r) for r in rows_raw]
 actions = {o.opp_id: derive_next_action(o.stage, o.latest_quote_status) for o in opps}
 weights = PriorityWeights(s.priority_w_expiry, s.priority_w_value, s.renewal_horizon_days)
+store = get_store()
+approvers = load_approvers(s.path(s.approvers_path))
+ooo_overrides = latest_ooo(store.table_rows("approver_ooo"))
+as_of = ss["w_rw_as_of"]
+active = {o.opp_id: resolve_active(o.primary_approver, approvers, as_of, ooo_overrides) for o in opps}
 
 with f2:
     st.multiselect("Expiry", BUCKETS, key=_keep("rw_bucket", []), placeholder="Any")
@@ -236,7 +253,7 @@ with tab_list:
             st.markdown("<div class='nx-rowsep'></div>", unsafe_allow_html=True)
             cols = st.columns(widths, gap="small", vertical_alignment="center")
             na = actions[o.opp_id]
-            for col, cell in zip(cols, _cells(o)):
+            for col, cell in zip(cols, _cells(o, active[o.opp_id])):
                 if cell is not None:
                     col.markdown(f"<div class='nx-cell'>{cell}</div>", unsafe_allow_html=True)
                     continue
@@ -262,9 +279,50 @@ with tab_health:
         col.markdown(f"**{title}**")
         col.dataframe([{"Level": lv, "Renewals": sum(1 for o in open_ if getattr(o, attr) == lv),
                         "ARR (EUR)": ui.eur(sum(o.current_arr or 0 for o in open_ if getattr(o, attr) == lv))}
-                       for lv in order], hide_index=True, use_container_width=True)
+                       for lv in order], hide_index=True, width="stretch")
+
+def _ooo_panel():
+    """Manual out-of-office toggle (stored append-only in approver_ooo and logged as a dec_ decision)."""
+    if not approvers:
+        st.caption("config/approvers.csv not found.")
+        return
+    with st.form("ooo_form", clear_on_submit=False):
+        c1, c2, c3 = st.columns([1.4, 1.6, 2])
+        who = c1.selectbox("Approver", list(approvers), format_func=lambda i: f"{approvers[i].name} ({i})")
+        span = c2.date_input("Out of office (from - to)", value=(as_of, as_of))
+        why = c3.text_input("Reason", placeholder="e.g. holiday")
+        b1, b2 = st.columns([1, 5])
+        mark = b1.form_submit_button("Mark out of office", type="primary")
+        clear = b2.form_submit_button("Clear out of office")
+    if not (mark or clear):
+        return
+    if mark and (not isinstance(span, tuple) or len(span) != 2):
+        st.error("Pick a from and a to date.")
+        return
+    start, end = (span if mark else (None, None))
+    ooo_id = new_id("ooo")
+    run_id = store.create_run(kind="hitl", title=f"Approver OOO change {who}", actor_id=actor)
+    with run_context(run_id, actor_id=actor):
+        dec = log_event("decision", f"OOO {'set' if mark else 'cleared'} {who}", agent="AE",
+                        payload={"approver_id": who, "ooo_from": start and start.isoformat(),
+                                 "ooo_to": end and end.isoformat(), "ooo_id": ooo_id, "actor_type": "ae"},
+                        rationale=why or ("out of office" if mark else "back in office"))
+    store.append("approver_ooo", ooo_id=ooo_id, approver_id=who, ooo_from=start and start.isoformat(),
+                 ooo_to=end and end.isoformat(), active=int(bool(mark)), set_by=actor,
+                 reason=f"{why or ''} [{dec}]".strip(), created_at=dt.datetime.now(dt.timezone.utc).isoformat())
+    st.rerun()
+
+
+with st.expander("Approver out of office"):
+    st.caption("Renewals route to the secondary approver while the primary is out of office on the As of date. "
+               "Approver names and secondary assignments are ASSUMED placeholders (config/approvers.csv).")
+    _ooo_panel()
+    current = {k: w for k, w in ooo_overrides.items() if w.active}
+    if current:
+        st.markdown("**Currently marked out:** " + ", ".join(
+            f"{approvers[k].name if k in approvers else k} ({w.ooo_from} to {w.ooo_to})" for k, w in current.items()))
 
 with st.expander("Data source and filter used"):
     st.json(filter_used)
-    st.caption("Secondary approvers and AI cost are placeholders until Steps 11 and 12.")
+    st.caption("AI cost is a placeholder until Step 12.")
 

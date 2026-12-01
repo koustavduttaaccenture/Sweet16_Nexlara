@@ -91,3 +91,27 @@ def test_next_action_derivation():
     assert d("Closed Won", "Approved").action_type == "closed" and not d("Closed Lost", None).clickable
     assert d("Qualification", None, has_local_draft=True).action_type == "continue_requote"
     assert d("Approval", "Approved", contract_sent=True).action_type == "closed"
+
+
+def test_prefill_and_readiness():
+    from nexlara.config import get_settings
+    from nexlara.renewals.approvers import load_approvers
+    from nexlara.renewals.prefill import find_renewal, prefill_renewal
+    from nexlara.renewals.readiness import readiness
+    from nexlara.rules.service import RulesService
+    from datetime import timedelta
+    repo, s, rules = get_repo(), get_settings(), RulesService()
+    ap = load_approvers(s.path(s.approvers_path))
+    o = find_renewal(repo, "OPP-2025-00103", AS_OF)
+    p = prefill_renewal(repo, o, ap, AS_OF)
+    assert p.source_quote_id == "Q-2025-00057" and [l.sku_id for l in p.draft.lines] == list(p.prior_lines)
+    assert p.draft.contract_start == o.contract_expiry + timedelta(days=1)
+    assert all(f.source for f in p.fields) and {"Prior BOM lines", "Contract expiry", "Primary approver"} <= {
+        f.field for f in p.fields}
+    rep = rules.validate(p.draft)
+    rd = readiness(p.draft, rep, rules.fixes(p.draft, rep), o, repo.catalogue_dict())
+    assert {i.rule_id for i in rd.items if i.block} == {b.rule_id for b in rep.blockers}
+    assert rd.score == max(0, 100 - 30 * len(rep.blockers) - sum(10 if i.cat != "suggest" else 5
+                                                                  for i in rd.items if not i.block))
+    empty = prefill_renewal(repo, find_renewal(repo, "OPP-2025-00061", AS_OF), ap, AS_OF)
+    assert not empty.draft.lines and empty.source_quote_id is None

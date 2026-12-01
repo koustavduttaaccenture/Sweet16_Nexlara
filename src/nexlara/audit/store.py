@@ -162,6 +162,13 @@ class AuditStore:
         with self._lock, self._conn() as c:
             return chained_schema.append_chained(c, table, row)
 
+    def table_rows(self, table: str) -> list[dict]:
+        """All rows of a chained table, oldest first."""
+        if table not in chained_schema.CHAINED:
+            raise KeyError(table)
+        with self._conn() as c:
+            return [dict(r) for r in c.execute(f"SELECT * FROM {table} ORDER BY seq")]
+
     def verify_all(self) -> dict[str, tuple[bool, int, str | None]]:
         """Verify the events chain and every typed chained table."""
         with self._lock:

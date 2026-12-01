@@ -1,0 +1,11 @@
+approver_id,name,role,tier,secondary_approver_id,ooo_from,ooo_to,assumed
+APPR-001,First Approver 01,First Approver,First Approver,APPR-002,,,true
+APPR-002,First Approver 02,First Approver,First Approver,APPR-003,,,true
+APPR-003,First Approver 03,First Approver,First Approver,APPR-004,,,true
+APPR-004,First Approver 04,First Approver,First Approver,APPR-005,,,true
+APPR-005,First Approver 05,First Approver,First Approver,APPR-006,,,true
+APPR-006,First Approver 06,First Approver,First Approver,APPR-007,,,true
+APPR-007,First Approver 07,First Approver,First Approver,APPR-008,,,true
+APPR-008,First Approver 08,First Approver,First Approver,APPR-009,,,true
+APPR-009,First Approver 09,First Approver,First Approver,APPR-010,,,true
+APPR-010,First Approver 10,First Approver,First Approver,APPR-001,,,true

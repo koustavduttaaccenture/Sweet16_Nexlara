@@ -76,6 +76,7 @@ def render(*, store, repo, approvers, opps, as_of, ooo, keep, save):
             for s in subs:
                 if s.status == WAITING:
                     who = s.approver_id if TIER_RANK.get(_tier(s, rules), 1) < 2 else _tier(s, rules)
+                    who = who or "nobody"  # primary and secondary both OOO -> no approver available
                     others[who] = others.get(who, 0) + 1
             st.info("Nothing is waiting for you." + (" Waiting with: " + ", ".join(
                 f"{idents[k][0] if k in idents else k} ({n})" for k, n in sorted(others.items())) if others else

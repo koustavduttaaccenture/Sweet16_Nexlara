@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexlara Renewals POC: UI guide</title>
+<style>
+  :root { --ink:#1b1e27; --mute:#5b6273; --line:#e1e4ec; --soft:#f5f6fa; --accent:#5b3fe0;
+          --good:#0c7d63; --goodbg:#e6f6f1; --warn:#9a5b00; --warnbg:#fff5e5; --bad:#b42d2d; --badbg:#fdecec; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color:var(--ink);
+         line-height:1.55; margin:0; background:#fff; }
+  main { max-width:960px; margin:0 auto; padding:32px 24px 80px; }
+  h1 { font-size:1.9rem; margin:0 0 4px; letter-spacing:-.01em; }
+  h2 { font-size:1.45rem; margin:56px 0 8px; padding-top:16px; border-top:2px solid var(--line); }
+  h3 { font-size:1.1rem; margin:28px 0 8px; }
+  h4 { font-size:.98rem; margin:20px 0 6px; }
+  p, li { font-size:.95rem; }
+  .sub { color:var(--mute); margin:0 0 24px; }
+  code, kbd { font-family:Consolas, "SF Mono", Menlo, monospace; font-size:.85em; background:var(--soft);
+              border:1px solid var(--line); border-radius:4px; padding:1px 5px; }
+  .btn { display:inline-block; font-size:.82rem; font-weight:600; border-radius:6px; padding:1px 8px;
+         border:1px solid #cfd3de; background:#fff; white-space:nowrap; }
+  .btn.p { background:var(--accent); color:#fff; border-color:var(--accent); }
+  table { border-collapse:collapse; width:100%; margin:10px 0 16px; font-size:.9rem; }
+  th, td { border:1px solid var(--line); padding:7px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--soft); font-weight:600; }
+  .toc { background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:14px 22px; }
+  .toc ol { margin:6px 0; padding-left:20px; }
+  .toc a { color:var(--accent); text-decoration:none; }
+  .box { border-radius:10px; padding:12px 16px; margin:14px 0; border:1px solid var(--line); }
+  .box.ai { background:#f0edff; border-color:#cfc5ff; }
+  .box.ok { background:var(--goodbg); border-color:#a9dccd; }
+  .box.warn { background:var(--warnbg); border-color:#f2cf96; }
+  .box > :first-child { margin-top:0; } .box > :last-child { margin-bottom:0; }
+  .hl { display:grid; grid-template-columns:150px 1fr; gap:6px 16px; background:#fff; border:1px solid var(--line);
+        border-radius:10px; padding:14px 18px; margin:12px 0 8px; }
+  .hl dt { font-weight:600; color:var(--mute); font-size:.88rem; }
+  .hl dd { margin:0; font-size:.93rem; }
+  .yes { color:var(--good); font-weight:700; } .no { color:var(--bad); font-weight:700; }
+  footer { margin-top:60px; color:var(--mute); font-size:.82rem; border-top:1px solid var(--line); padding-top:12px; }
+</style>
+</head>
+<body>
+<main>
+<p style="text-align:right;margin:0 0 8px;font-size:.85rem"><a href="manual-ui-pl.html">Wersja polska</a></p>
+
+<h1>Nexlara Renewals POC: UI guide</h1>
+<p class="sub">What each page contains, who uses it, what you can click and what happens behind the scenes.
+App state as of 1 December 2026 (commit <code>210c765</code>).</p>
+
+<nav class="toc">
+<strong>Contents</strong>
+<ol>
+  <li><a href="#intro">Before you start: what applies to every page</a></li>
+  <li><a href="#ai">Where the app uses AI (and where it does not)</a></li>
+  <li><a href="#renewals">🔁 Renewals</a></li>
+  <li><a href="#quote">🧾 Quote Draft</a></li>
+  <li><a href="#trace">🔎 Audit Trace</a></li>
+  <li><a href="#evals">📊 Evals</a></li>
+  <li><a href="#rules">📏 Rules</a></li>
+  <li><a href="#glossary">Glossary</a></li>
+</ol>
+</nav>
+
+<!-- ============================================================ -->
+<h2 id="intro">1. Before you start: what applies to every page</h2>
+
+<p><strong>What this is.</strong> A POC of an assistant that prepares renewal quotes, checks them against rules and takes
+them through approval. All data is synthetic: the CSV files in <code>data/</code> stand in for a D365 / CPQ export.
+The scope is <strong>renewals only</strong>. <em>New Deals</em>, <em>Upsell</em> and <em>Cross-sell</em> in the menu
+are greyed out on purpose.</p>
+
+<p><strong>The key principle.</strong> Whether a quote is valid, and who has to approve it, is always decided by the
+deterministic <em>Rules Service</em> (a ruleset in a YAML file), never by AI. The same input always gives the same
+result, and every result carries a SHA-256 fingerprint.</p>
+
+<h3>Sidebar (on every page)</h3>
+<table>
+  <tr><th>Element</th><th>What it does</th></tr>
+  <tr><td>Page links</td><td>Renewals, Quote Draft, Audit Trace, Evals, Rules. Greyed out: New Deals, Upsell, Cross-sell (out of scope).</td></tr>
+  <tr><td><strong>Acting as</strong></td><td>Who you “are” (e.g. <code>AE-010</code>, <code>GCF-001</code>). This person is recorded
+      in the audit trail for every action. <strong>It grants no permissions</strong>: the POC has no login.</td></tr>
+  <tr><td><strong>Model (Azure AI Foundry)</strong></td><td>Default LLM. Today it does not affect any page, because the only
+      AI call (Evals) has its own model picker.</td></tr>
+  <tr><td>Foundry configured / No Foundry key</td><td>Whether <code>.env</code> holds LLM credentials. Without them the AI button on Evals is disabled.</td></tr>
+  <tr><td>Active rule set</td><td>The active ruleset version (today <code>v1.3.0</code>) and the start of its SHA-256.</td></tr>
+</table>
+
+<h3>Two roles in the app</h3>
+<ul>
+  <li><strong>AE (Account Executive) / CRE</strong> prepares the renewal quote and submits it for approval.</li>
+  <li><strong>Approver</strong> (First Approver, MU CFO, Board) approves or rejects the quote. You switch to this role on
+      the Renewals page with the <span class="btn">AE | Approver</span> toggle.</li>
+</ul>
+<p>Audit Trace, Evals and Rules are for people who check the system itself: GCF / Commercial Finance, audit, rule owners
+and the project team.</p>
+
+<h3>The “As of” date</h3>
+<p>On the Renewals page you set the <strong>As of</strong> date, from which days to contract expiry are counted. It
+defaults to today (or <code>AS_OF_DATE</code> in <code>.env</code>). The sample contracts end in 2025, so with today's
+date they are all “Overdue”. For a meaningful demo set it to e.g. <code>2025-05-01</code>.</p>
+
+<h3>What is saved and what is not</h3>
+<ul>
+  <li><strong>Permanently, in <code>audit.db</code></strong>: every action (submission, approver decision, fix, edit, OOO),
+      every rule check and every LLM call. The database is append-only: entries cannot be changed or deleted.</li>
+  <li><strong>In <code>exports/</code></strong>: a mock D365 CPQ payload, written on every submission.</li>
+  <li><strong>Only in the browser tab</strong>: the quote draft until you submit it, and your filters. Closing the tab discards them.</li>
+</ul>
+<p>To return to a just-installed state, stop Streamlit and run
+<code>.venv/Scripts/python scripts/reset_ui_state.py</code>. The script backs everything up to <code>.backups/</code>,
+and <code>--restore NAME</code> brings a chosen backup back.</p>
+
+<!-- ============================================================ -->
+<h2 id="ai">2. Where the app uses AI (and where it does not)</h2>
+
+<div class="box ai">
+<p><strong>The current UI has exactly one place that calls a language model:</strong> the
+<span class="btn">Explain with LLM</span> button on the Evals page, in the <em>Plain-language explanation</em> section.
+Everything else runs on rules and code alone.</p>
+</div>
+
+<table>
+  <tr><th>Page / action</th><th>AI?</th><th>How to check</th></tr>
+  <tr><td>Renewals: list, priorities, next action, OOO</td><td class="no">no</td><td>Order and actions are computed by plain code (<code>priority.py</code>, <code>next_action.py</code>).</td></tr>
+  <tr><td>Renewals → Approver view: Review, Approve, Reject</td><td class="no">no</td><td>The quote is re-checked against the rules when reviewed.</td></tr>
+  <tr><td>Quote Draft: prefill, edits, fixes, submission</td><td class="no">no</td><td>The page footer says “This draft: 0 AI calls”. The AI agent for renewals is planned step 10.</td></tr>
+  <tr><td>Evals: <span class="btn p">▶ Run historical replay</span></td><td class="no">no</td><td>In Audit Trace the “Historical replay…” run has model <code>none (deterministic)</code> and no <code>llm_call</code> events.</td></tr>
+  <tr><td>Evals: <span class="btn">Explain with LLM</span></td><td class="yes">yes</td><td>Creates a separate “Explain &lt;quote&gt;” run with an <code>llm_call</code> event (model, prompt and response, tokens, duration).</td></tr>
+  <tr><td>Audit Trace, Rules</td><td class="no">no</td><td>Read-only, plus recording human decisions.</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="renewals">3. 🔁 Renewals</h2>
+
+<dl class="hl">
+  <dt>What it is</dt><dd>The start page. A worklist of renewals (36 opportunities in the data) and, when switched, the approver inbox.</dd>
+  <dt>Who</dt><dd>AE / CRE (<strong>AE</strong> view) and approvers (<strong>Approver</strong> view).</dd>
+  <dt>What to click</dt><dd>The <span class="btn">AE | Approver</span> toggle, filters, sort, the button in the <em>NEXT ACTION</em>
+      column, the <em>Health</em> tab, the <em>Approver out of office</em> panel. In the Approver view:
+      <span class="btn p">Review</span>, then <span class="btn p">Approve</span> or <span class="btn">Reject</span>.</dd>
+  <dt>AI</dt><dd>None.</dd>
+</dl>
+
+<h3>3.1 AE view: the renewals worklist</h3>
+
+<h4>Filter bar</h4>
+<table>
+  <tr><th>Field</th><th>What it does</th></tr>
+  <tr><td>As of</td><td>The date days to expiry are counted from. It also changes the risk columns and the order.</td></tr>
+  <tr><td>Expiry</td><td>Buckets: Overdue, 0-30, 31-60, 61-90, 91-180, &gt;180 days.</td></tr>
+  <tr><td>Risk</td><td>High / Medium / Low (bands set by the business from the data).</td></tr>
+  <tr><td>Owner AE</td><td>Owner of the opportunity.</td></tr>
+  <tr><td>Next action</td><td>Filter by the next step (Start re-quote, Continue re-quote, Track approval…).</td></tr>
+  <tr><td>Sort</td><td><em>Expiry, then ARR</em> (default: soonest expiry first, then largest ARR) or
+      <em>Priority score</em> (weighted urgency plus value; weights in <code>.env</code>).</td></tr>
+</table>
+<p>Filters are remembered: when you come back from Quote Draft via <em>Back to Renewals</em> the view is unchanged.</p>
+
+<h4>“Most at risk, waiting on you” banner</h4>
+<p>Shows the single most at-risk open opportunity (High or Medium risk) where the next move is the AE's. The button next to
+it runs that opportunity's next action. <span class="btn">N more at risk in your list →</span> sets the Risk filter to High + Medium.</p>
+
+<h4>“My renewals” table: columns</h4>
+<table>
+  <tr><th>Column</th><th>Meaning</th></tr>
+  <tr><td>Account</td><td>Customer, segment, region, AE. “weak match” means the risk data was matched by account name only.
+      “+N other contract(s)”: the customer has more contracts.</td></tr>
+  <tr><td>Days to expiry</td><td>Days to contract end, counted from <em>As of</em>. Red at ≤ 30 days or “Overdue”.</td></tr>
+  <tr><td>Current ARR (EUR)</td><td>Current annual recurring revenue of the contract.</td></tr>
+  <tr><td>Renewal risk / Adoption / Engagement</td><td>Bands for risk, product adoption and engagement (NPS, whether the CRE has started).</td></tr>
+  <tr><td>Approver</td><td>Who will approve: the primary, or the <em>secondary</em> while the primary is OOO. “not assigned” when the
+      data names nobody (no prior quote). Red “No approver available” when both are OOO.</td></tr>
+  <tr><td>NEXT ACTION</td><td>A button with the next step (see below).</td></tr>
+  <tr><td>Status</td><td>D365 opportunity stage and status of the latest quote, e.g. “waiting on APPR-004”, “approved by …”,
+      “rejected by …: reason”.</td></tr>
+  <tr><td>AI cost so far</td><td>“-” for now. AI cost tracking is planned step 12.</td></tr>
+</table>
+
+<h4>NEXT ACTION buttons</h4>
+<table>
+  <tr><th>Button</th><th>When</th><th>What it does</th></tr>
+  <tr><td><span class="btn p">Start re-quote</span></td><td>No renewal quote yet</td><td>Opens Quote Draft with a new quote prefilled from the prior contract.</td></tr>
+  <tr><td><span class="btn p">Continue re-quote</span></td><td>A draft exists, or the last quote was rejected</td><td>Opens Quote Draft.</td></tr>
+  <tr><td><span class="btn">Track approval</span></td><td>The quote is waiting for a decision</td><td>Shows a toast: with whom and since when.</td></tr>
+  <tr><td><span class="btn">Send renewal contract</span></td><td>Quote approved</td><td>For now only a “not built yet” message.</td></tr>
+  <tr><td>Closed</td><td>Opportunity won or lost</td><td>No action.</td></tr>
+</table>
+
+<h4>“Health” tab</h4>
+<p>Summary of open renewals: count, ARR up for renewal, number overdue and high-risk, and the breakdown by risk, adoption and
+engagement (number of opportunities and ARR in each band).</p>
+
+<h4>“Approver out of office” panel</h4>
+<p>Marks an approver as absent: pick the person, a date range and a reason, then
+<span class="btn p">Mark out of office</span> or <span class="btn">Clear out of office</span>. From then on quotes go to
+their secondary. Every change is recorded in the audit trail as a decision. Approver names and secondary assignments are
+<strong>assumptions</strong> (placeholders in <code>config/approvers.csv</code>).</p>
+
+<h4>“Data source and filter used” panel</h4>
+<p>Shows the filter used to select renewals from the D365 data, i.e. the answer to “where does this list come from”.</p>
+
+<h3>3.2 Approver view: the approval inbox</h3>
+<p>Switch to it with the <span class="btn">Approver</span> toggle in the top-right corner.</p>
+<ol>
+  <li><strong>Acting as approver</strong>: choose which approver you are. The list comes from
+      <code>config/approvers.csv</code>, plus MU CFO and Board placeholders.</li>
+  <li><strong>Waiting for me (N)</strong>: quotes routed to you. At First Approver tier that is a specific person (primary or
+      secondary). At MU CFO and Board tier everyone with that role sees the quote. The inbox holds quotes submitted from the
+      app and historical “Submitted” quotes from D365. When nothing is waiting for you, a message shows who else has quotes
+      waiting (“nobody” means a quote routed to no one).</li>
+  <li><strong>Decided by me (N)</strong>: your past decisions.</li>
+  <li><span class="btn p">Review</span> opens the quote screen:
+    <ul>
+      <li>Tiles: Renewal ACV (with % change vs current ARR), Current ARR, required DoA tier, rules result, term.</li>
+      <li><em>Products</em>: each line with “Current” (prior contract) vs “Renewal”, a “Below floor” flag (price below the
+          minimum) and “Added” / “Removed”.</li>
+      <li><em>What the Rules Service found</em>: issues found by the rules. The quote is re-checked at review time.</li>
+      <li><em>Note from the AE</em>: the note attached on submission.</li>
+    </ul>
+  </li>
+  <li><strong>Your decision</strong>:
+    <ul>
+      <li><span class="btn p">Approve</span> is enabled only if you have authority for the required tier <em>and</em> the
+          quote has no open blockers.</li>
+      <li><span class="btn">Reject</span> needs a reason. The AE sees it in the worklist and in Quote Draft.</li>
+    </ul>
+  </li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 id="quote">4. 🧾 Quote Draft</h2>
+
+<dl class="hl">
+  <dt>What it is</dt><dd>The working screen for one renewal quote: a prefilled quote, editing products and terms,
+      a readiness check and submission for approval.</dd>
+  <dt>Who</dt><dd>AE / CRE.</dd>
+  <dt>What to click</dt><dd>Edit quantity and discount in the table, <span class="btn">Add</span> (new product), dates and term,
+      <span class="btn p">Apply: …</span> / <span class="btn p">Confirm: …</span> / <span class="btn">Keep as is</span>
+      on issues, <span class="btn p">Submit for approval</span>.</dd>
+  <dt>AI</dt><dd>None (“This draft: 0 AI calls”). Every change is checked by the Rules Service.</dd>
+</dl>
+
+<h3>4.1 How to get here</h3>
+<ul>
+  <li>From the Renewals worklist with <span class="btn p">Start re-quote</span> or <span class="btn p">Continue re-quote</span>.</li>
+  <li>From the menu: then pick an opportunity from “Pick a renewal” (renewals only).</li>
+  <li>With a direct link <code>…/quote_draft?opp_id=OPP-2025-00103</code>.</li>
+</ul>
+<p>This is <strong>a new quote, but a re-quote</strong>: a new version for the next term for an existing customer. For an
+opportunity that is not a renewal the page shows “not a renewal opportunity”.</p>
+
+<h3>4.2 What happens when it opens</h3>
+<ol>
+  <li>A “Renewal re-quote &lt;customer&gt;” run is created in the audit trail.</li>
+  <li><strong>Prefill</strong> (code, not AI) fills the quote from the last approved contract: products, quantities,
+      prices, start date the day after expiry, approver.</li>
+  <li>The Rules Service checks the quote (“baseline after prefill”).</li>
+</ol>
+<p>Expand <em>Prefilled from: …</em> to see every field, its value and its source (CSV file and column).</p>
+
+<h3>4.3 Header</h3>
+<p>Customer, opportunity id, segment, region, AE, risk / adoption / engagement bands, expiry date, current ARR,
+<strong>Renewal ACV</strong> with % change (green when up, red when down by more than 10%), required DoA tier and approver.</p>
+
+<h3>4.4 Right column: Products and Terms</h3>
+<table>
+  <tr><th>Element</th><th>What it does</th></tr>
+  <tr><td>Products table</td><td>Only <strong>Qty</strong>, <strong>Discount %</strong> and <strong>Remove</strong> are editable.
+      Price, minimum price (<em>Floor</em>, LEP) and list price always come from the catalogue and cannot be typed in.
+      The <em>Change</em> column shows the difference vs the current contract (quantity change, % price change, “New”).</td></tr>
+  <tr><td>Add a product + Qty + <span class="btn">Add</span></td><td>Adds a catalogue product (excluding ones being retired). Products from the
+      opportunity's product line are listed first. The discount defaults to the pre-approved band.</td></tr>
+  <tr><td>Terms: Start, Term (years)</td><td>Change the start date or contract length. End date and ramp are recalculated.
+      Licence model, currency, MCCA and T&amp;C are read-only.</td></tr>
+</table>
+<p>Every change writes an audit event (“AE EDIT lines”, “AE ADD line”, “AE EDIT terms”) and immediately re-runs the rules.</p>
+
+<h3>4.5 Left column: Readiness check</h3>
+<p>At the top is a <strong>readiness score in %</strong> with a bar and a label:</p>
+<ul>
+  <li><strong>Not ready</strong> (red): at least one Required issue.</li>
+  <li><strong>Nearly ready</strong> (amber): no Required issues, score &lt; 90%.</li>
+  <li><strong>Ready</strong> (green): score ≥ 90%.</li>
+</ul>
+<p>Score: 100 minus 30 per Required issue, minus 10 per open “Approver will check” item, minus 5 per open suggestion.
+Items marked “Keep as is” cost no points.</p>
+<p>The <strong>Route</strong> box shows the approval tier and approver, and whether the quote would qualify for
+auto-approval. Auto-approval runs in <em>shadow</em> mode: even a qualifying quote goes to a person, because the CFO
+has not yet signed off approval without a human.</p>
+
+<h4>Issue groups</h4>
+<table>
+  <tr><th>Group</th><th>Source</th><th>Blocks submission?</th></tr>
+  <tr><td><strong>Required</strong></td><td>Blocker rules (and having no products)</td><td class="no">yes</td></tr>
+  <tr><td><strong>Approver will check</strong></td><td>Warning rules (tagged “ASC 606” for revenue rules)</td><td>no</td></tr>
+  <tr><td><strong>Suggestions</strong></td><td>Info rules plus renewal hints: offer the subscription option instead of a perpetual
+      licence, low adoption, a retention note for high risk</td><td>no</td></tr>
+</table>
+<p>Each item shows the rule id in brackets, e.g. <code>[R-DATA-004]</code>. “⚠️ rule not yet confirmed by the business”
+means the rule's threshold is an assumption the business has not confirmed yet.</p>
+
+<h4>Buttons on issues</h4>
+<table>
+  <tr><th>Button</th><th>What it does</th></tr>
+  <tr><td><span class="btn p">Apply: …</span></td><td>An automatic fix computed by code (e.g. discount back into the band, catalogue prices). Clicking accepts it as the AE.</td></tr>
+  <tr><td><span class="btn p">Confirm: …</span></td><td>Confirms evidence that <strong>only a person</strong> can provide (e.g. a signed master agreement, a discount justification).
+      Some need text in the field next to it.</td></tr>
+  <tr><td><span class="btn">Keep as is</span></td><td>Only for non-blocking issues. You knowingly leave the issue: the approver will see it, and the readiness score does not drop.</td></tr>
+</table>
+
+<h3>4.6 Submit section</h3>
+<ul>
+  <li><strong>Where the quote goes</strong>: the approver's name (primary, or secondary with the OOO reason), or the MU CFO / Board queue.</li>
+  <li><strong>When routing finds nobody</strong> (no prior quote in the data, or both approvers OOO), a required approver picker
+      appears. The choice is recorded in the audit trail as “chosen by AE: …”. This is a POC assumption (open point 12 in
+      <code>docs/business-decisions.md</code>).</li>
+  <li><strong>Note for approvers</strong>: a note the approver will see.</li>
+  <li><span class="btn p">Submit for approval</span> / <span class="btn p">Resubmit for approval</span> is disabled when there are
+      Required issues, the quote is already waiting for a decision, or no approver has been picked.</li>
+</ul>
+<p>On submission the audit trail records the AE's decision and the routing decision (“ROUTE … to …”), a mock D365 CPQ payload
+is written to <code>exports/</code>, and, when the quote qualifies for auto-approval, an <code>AUTO-APPROVAL (shadow)</code>
+event too. Above the button a status appears: waiting, approved (any further change needs re-approval) or rejected with the reason.</p>
+
+<div class="box warn">
+<p><strong>Note:</strong> until you submit, the draft lives only in the browser tab. If you close the tab and open the
+opportunity again, a new draft is created from the prefill. A submitted quote is stored permanently.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="trace">5. 🔎 Audit Trace</h2>
+
+<dl class="hl">
+  <dt>What it is</dt><dd>A view of the full, tamper-evident audit trail: every run, step, rule check, decision,
+      human action and LLM call.</dd>
+  <dt>Who</dt><dd>Audit, GCF / Commercial Finance, the project team. Also whoever does the post-audit of auto-approvals.</dd>
+  <dt>What to click</dt><dd>Lookup by id, run type and run, event-type filter, four tabs,
+      <span class="btn">✔ Agree</span> / <span class="btn">✖ Disagree</span> in the post-audit queue.</dd>
+  <dt>AI</dt><dd>None. The page shows recorded AI calls made elsewhere.</dd>
+</dl>
+
+<h3>5.1 Integrity</h3>
+<p>Top tiles: <strong>Hash chain</strong> (✅ intact / ❌ broken), number of verified events and number of runs.
+Each event contains the hash of the previous one, and the database blocks UPDATE and DELETE. “Broken” means someone changed
+the database outside the app, and it names the first damaged event.</p>
+
+<h3>5.2 Lookup by id</h3>
+<p>Paste an event id (e.g. <code>dec_…</code>, <code>hitl_…</code>, <code>llm_…</code>, <code>tool_…</code>) to get the full
+entry with its payload. The page also selects the run it belongs to.</p>
+
+<h3>5.3 Auto-approval audit &amp; post-audit sample</h3>
+<p>A list of every auto-approval event (including <em>shadow</em> ones) with their reviews. Some are selected
+deterministically (by a hash of the input, not at random) into the <strong>post-audit sample</strong>, about 10% (an assumption).
+The reviewer picks an item from the queue, enters a rationale and clicks <span class="btn">✔ Agree</span> or
+<span class="btn">✖ Disagree</span>. These reviews are the evidence the CFO needs to decide whether real auto-approval can be switched on.</p>
+
+<h3>5.4 Inspecting a run</h3>
+<ul>
+  <li><strong>Run type</strong>: <code>draft</code> (quotes from Quote Draft), <code>eval</code> (replay and explanations from Evals) or <code>all</code>
+      (everything, including approver decisions and OOO changes).</li>
+  <li><strong>Run</strong>: date, title, who and with which model (<code>none</code> = no AI).</li>
+  <li><strong>Event types</strong>: filter by <code>agent_step</code>, <code>tool_call</code>, <code>llm_call</code>, <code>rule_eval</code>,
+      <code>decision</code>, <code>hitl</code>, <code>error</code>.</li>
+</ul>
+<table>
+  <tr><th>Tab</th><th>What it shows</th></tr>
+  <tr><td>🌳 Decision tree</td><td>Events as a tree (parent → children). Expand any event: who, when, why, payload, hash. Up to 400 events.</td></tr>
+  <tr><td>🕒 Timeline</td><td>All events in a table, in time order.</td></tr>
+  <tr><td>📏 Rule evaluations</td><td>The result of every rule at every check: ruleset version, input hash. “Failures only” toggle.</td></tr>
+  <tr><td>🙋 Human-in-the-loop</td><td>Human actions: fixes, confirmations, “keep as is”, decisions.</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="evals">6. 📊 Evals</h2>
+
+<dl class="hl">
+  <dt>What it is</dt><dd>A back-test: all 85 historical quotes are run through the Rules Service and compared with what actually
+      happened to them (approved, rejected, still open). It answers: “how many rejections would the assistant have caught before
+      submission, and what would have had to change”.</dd>
+  <dt>Who</dt><dd>GCF / Commercial Finance, project sponsors, rule owners.</dd>
+  <dt>What to click</dt><dd><span class="btn p">▶ Run historical replay</span>, ruleset version, filters, a quote in
+      <em>Quote detail</em>, <span class="btn">Explain with LLM</span>, the AE decision buttons.</dd>
+  <dt>AI</dt><dd><strong>Only</strong> the <span class="btn">Explain with LLM</span> button. The replay and all the numbers are deterministic.</dd>
+</dl>
+
+<div class="box ok">
+<p><strong>Does “Run historical replay” really not use AI? Correct, it does not.</strong></p>
+<ul>
+  <li>For each of the 85 quotes the replay does three things: rebuilds the quote from the CSVs, runs the Rules Service and
+      computes the <em>minimal fix plan</em>. It is all plain Python (<code>evals/replay.py</code>, <code>rules/</code>).
+      None of these modules imports an LLM client.</li>
+  <li>In the audit trail the run is titled “Historical replay (85 quotes) v1.3.0” with model <code>none (deterministic)</code>.
+      You can check this in Audit Trace: Run type <code>eval</code>, select that run, and the event-type filter shows no <code>llm_call</code>.</li>
+  <li>It takes a few seconds and always gives the same numbers for the same ruleset version.</li>
+  <li>The model selected in the sidebar makes no difference to it.</li>
+</ul>
+</div>
+
+<h3>6.1 Running it</h3>
+<ul>
+  <li><strong>Rule set</strong>: the ruleset version to test history against (1.0.0 … 1.3.0). Changing it after a replay re-runs the
+      replay automatically, so you can see how rule changes move the results.</li>
+  <li><span class="btn p">▶ Run historical replay</span>: every click is a new run in the audit trail that records every rule check.
+      That is why <code>audit.db</code> grows.</li>
+  <li><strong>Deal type</strong>: All / New / Renewal. Evals covers all historical quotes, not only renewals.</li>
+</ul>
+
+<h3>6.2 KPI tiles</h3>
+<table>
+  <tr><th>KPI</th><th>Meaning</th></tr>
+  <tr><td>Rejections caught pre-submission</td><td>How many historically rejected quotes the assistant would have marked FAIL before submission.</td></tr>
+  <tr><td>Approval rate: historical → projected</td><td>Historical approval rate and the projected one: caught rejections that pass all rules after
+      the minimal fixes count as approved. This assumes a fixed quote would have been approved.</td></tr>
+  <tr><td>Approval cycle days avoidable</td><td>Total days in approval of the rejected versions the assistant would have caught and fixed.</td></tr>
+  <tr><td>Approved despite blockers</td><td>Quotes approved despite a blocker. Split into: documented waiver, waiver without rationale, or
+      <em>bypass</em> (the blocker was never recorded as waived).</td></tr>
+  <tr><td>Root-cause match</td><td>Share of rejections whose reason code maps to a rule the assistant flagged.</td></tr>
+  <tr><td>First-pass rate (v1, historical)</td><td>Share of v1 quotes approved first time.</td></tr>
+  <tr><td>Auto-approval eligible after fixes</td><td>Share of quotes that would qualify for auto-approval after the fixes.</td></tr>
+  <tr><td>Quotes replayed</td><td>Number of quotes (85).</td></tr>
+  <tr><td>First-pass rate (our definition)</td><td>The first <em>decided</em> quote per opportunity. Shown next to GCF's reported 54% (FY24, whole book): not the same measure.</td></tr>
+  <tr><td>Approvals per revision</td><td>Average approvals per revision vs the number the DoA requires. The excess is “habit”, not mandate.</td></tr>
+  <tr><td>Would auto-approve as-is (shadow)</td><td>Quotes meeting every auto-approval condition with no fixes.</td></tr>
+  <tr><td>ML score accuracy (advisory)</td><td>Accuracy of the historical ML score. Informational only: no rule uses it.</td></tr>
+</table>
+
+<h3>6.3 Chart and table</h3>
+<p>The <em>Historical outcome vs. assistant prediction</em> chart splits the quotes into categories:</p>
+<table>
+  <tr><th>Category</th><th>Meaning</th></tr>
+  <tr><td>Rejected - assistant would have caught it pre-submission</td><td>Rejected, and the rules also say FAIL: the assistant would have caught it.</td></tr>
+  <tr><td>Rejected - outside current rules (approver judgement)</td><td>Rejected, but the rules say PASS: the reason lay outside the rules.</td></tr>
+  <tr><td>Approved - assistant agrees</td><td>Approved, and the rules also say PASS.</td></tr>
+  <tr><td>Approved with blockers - documented waiver / without rationale / bypass</td><td>Approved despite a blocker, in three levels of documentation.</td></tr>
+  <tr><td>Open - assistant predicts rejection / pass</td><td>Not decided yet: the assistant's prediction.</td></tr>
+</table>
+<p>Below the chart: <em>By deal type (table)</em>, the <strong>Outcome</strong> filter and a table of all quotes (historical status,
+rejection reason code, assistant verdict, blockers, number of automatic and AE-side fixes, verdict and tier after fixes, days in approval, ML score).</p>
+
+<h3>6.4 Quote detail</h3>
+<p>Pick a quote from the list (it respects the filters above) to see:</p>
+<ul>
+  <li><strong>📜 Historical</strong>: what really happened: status, reason, days, event history with approver comments, DHI flags.</li>
+  <li><strong>🤖 Assistant</strong>: the full Rules Service report: verdict, blockers and warnings, approval route, ACV and TCV,
+      the “Usually approved anyway?” column (how often that issue historically got through anyway), SHA-256 fingerprints.</li>
+  <li><strong>🛠️ Minimal changes to pass all rules</strong>: the shortest list of changes after which the quote passes every rule.
+      The “Who” column separates changes the assistant can make (🤖) from evidence the AE must provide (🙋).
+      Below it: verdict, tier and ACV after the changes. <strong>This is also deterministic, with no AI.</strong></li>
+</ul>
+
+<h3 id="explain">6.5 💬 Plain-language explanation: the only place with AI</h3>
+<div class="box ai">
+<p><strong>What it does.</strong> Turns the results above (rule table, fix plan, approver comments) into a short
+plain-language explanation for the AE, around 180 words at most. The model <strong>decides nothing</strong>: the verdict,
+fixes and numbers are already computed by the rules, and the model only describes them.</p>
+</div>
+<ul>
+  <li><strong>Explanation model</strong>: model picker (today <code>claude-opus-5-5</code> by default, also <code>claude-sonnet-5</code> and <code>gpt-5.2-1</code>).</li>
+  <li><span class="btn">Explain with LLM</span>: sends a request to the model in Azure AI Foundry. Disabled when <code>.env</code> has no credentials.</li>
+  <li><strong>What the model receives</strong>: quote id, deal motion, historical status and rejection code, up to 6 approver comments and
+      up to 6 DHI flag comments, the assistant's verdict and tier, the failed rules, the minimal fix plan and the result after fixes.
+      It does not receive the whole database or other quotes.</li>
+  <li><strong>What it is told to write</strong> (the <code>EVAL_EXPLAINER</code> prompt):
+    <ol>
+      <li>outcome comparison: historical vs the assistant's prediction, and whether the assistant would have caught it,</li>
+      <li>what must change, numbered as in the fix plan, separating assistant changes from AE evidence,</li>
+      <li>what is beyond the rules (e.g. an approver comment the rules cannot explain).</li>
+    </ol>
+    It always ends with “Final decision rests with the AE.” The model is told not to invent numbers.</li>
+  <li><strong>Cache</strong>: the explanation is stored in <code>audit.db</code> per quote + model + ruleset version.
+      Next time it appears immediately, with no button and no cost. A different model or ruleset version means a new call.
+      A reset (<code>reset_ui_state.py</code>) clears this cache too.</li>
+  <li><strong>Trace</strong>: every call is a separate “Explain &lt;quote&gt;” run in Audit Trace (type <code>eval</code>)
+      with an <code>llm_call</code> event: model, prompt sent, response, token usage and duration.</li>
+</ul>
+
+<h3>6.6 🙋 AE decision</h3>
+<p>A <em>Rationale</em> field and three buttons: <span class="btn">Accept recommended changes</span>,
+<span class="btn">Accept partially / renegotiate</span>, <span class="btn">Dismiss</span>. A click records the decision in
+the audit trail (type <code>hitl</code>) and shows its id. <strong>It changes no data</strong>: it demonstrates that a
+person has the final say.</p>
+
+<!-- ============================================================ -->
+<h2 id="rules">7. 📏 Rules</h2>
+
+<dl class="hl">
+  <dt>What it is</dt><dd>A view of the ruleset (Rules Service): one versioned list that replaces checks spread across D365 CPQ,
+      the Pricing App, the Deal Modelling Tool, DHI, Legal, Revenue Accounting (ASC 606) and DoA.</dd>
+  <dt>Who</dt><dd>Rule owners (Commercial Finance / GCF), audit, the project team.</dd>
+  <dt>What to click</dt><dd>Version picker, compare two versions, expand sections. The page is <strong>read-only</strong>.</dd>
+  <dt>AI</dt><dd>None.</dd>
+</dl>
+
+<h3>7.1 Version</h3>
+<p><strong>Version</strong> shows the version and marks the active one (today <code>v1.3.0</code>, 21 rules). Tiles: version,
+number of rules, owner and file SHA-256. Below them, the <strong>changelog</strong>. Published versions must not be edited:
+every rule change is a new <code>rules_vX.Y.Z.yaml</code> file.</p>
+
+<h3>7.2 Rules table</h3>
+<table>
+  <tr><th>Column</th><th>Meaning</th></tr>
+  <tr><td>Rule / DHI</td><td>Rule id (e.g. <code>R-DATA-004</code>) and the matching DHI flag code.</td></tr>
+  <tr><td>Name / Category</td><td>Name and area (e.g. Pricing, Legal, ASC 606).</td></tr>
+  <tr><td>Replaces</td><td>Which existing system used to perform this check.</td></tr>
+  <tr><td>Severity</td><td>⛔ Blocker (blocks unless waived), ⚠️ Warning (blocks auto-approval only), ℹ️ Info (information only).</td></tr>
+  <tr><td>Params</td><td>Thresholds and parameters (stored in the YAML, not in code).</td></tr>
+  <tr><td>Assumption</td><td>⚠️ = the threshold is our assumption, not confirmed by the business.</td></tr>
+  <tr><td>Historical rejection codes</td><td>Which historical rejection codes this rule explains (used by the “Root-cause match” KPI).</td></tr>
+  <tr><td>Implemented</td><td>✅ when code exists that checks the rule.</td></tr>
+</table>
+
+<h3>7.3 DoA and auto-approval</h3>
+<ul>
+  <li><strong>Delegation of Authority routing</strong>: approval tiers by ACV. In v1.3.0: First Approver from €0, MU CFO from €1M,
+      Board from €2.5M, plus the conditions for escalating to MU CFO.</li>
+  <li><strong>Auto-approval conditions</strong>: the auto-approval conditions (JSON). The amber <em>Shadow mode</em> box is a reminder
+      that eligibility is computed, logged and sampled, but the quote still goes to the approver.</li>
+  <li>Expandable sections <strong>Blocker waivers</strong> (who may waive a blocker, and on what terms) and
+      <strong>Changes after approval</strong> (in v1.3.0 every change after approval needs re-approval).</li>
+</ul>
+
+<h3>7.4 Compare versions and Raw YAML</h3>
+<p>Choose <em>From</em> and <em>To</em> to see the differences between ruleset files (a diff). <em>Raw YAML</em> shows the
+full file of the selected version.</p>
+
+<!-- ============================================================ -->
+<h2 id="glossary">8. Glossary</h2>
+<table>
+  <tr><th>Term</th><th>Meaning</th></tr>
+  <tr><td>ACV / TCV / ARR</td><td>Annual contract value / total contract value / current annual recurring revenue from the customer.</td></tr>
+  <tr><td>Blocker / Warning / Info</td><td>Rule severities: blocks submission / approver will check and blocks auto-approval / information only.</td></tr>
+  <tr><td>Waiver</td><td>A documented override of a blocker by an approver at the right tier (who, when, why). An AE cannot grant one.</td></tr>
+  <tr><td>Bypass</td><td>A historical quote approved despite a blocker that nobody recorded as waived.</td></tr>
+  <tr><td>DoA</td><td>Delegation of Authority: who approves a quote of a given value.</td></tr>
+  <tr><td>Shadow mode</td><td>Auto-approval is only computed and logged; a person still decides. Waiting for CFO sign-off.</td></tr>
+  <tr><td>Post-audit sample</td><td>A deterministic selection of (shadow) auto-approvals for a person to re-check.</td></tr>
+  <tr><td>LEP / Floor</td><td>Lowest acceptable price for a line.</td></tr>
+  <tr><td>SSP</td><td>Standalone Selling Price, required by ASC 606.</td></tr>
+  <tr><td>MCCA</td><td>The customer's master agreement.</td></tr>
+  <tr><td>OOO</td><td>Out of office: the approver is absent, so quotes go to their secondary.</td></tr>
+  <tr><td>HITL</td><td>Human in the loop: an action taken by a person and recorded in the audit trail.</td></tr>
+  <tr><td>Prefill</td><td>Automatic (code, not AI) filling of a renewal quote with the prior contract's data.</td></tr>
+</table>
+
+<footer>
+Nexlara Quote Draft Assistant · POC, synthetic data · source: app code in <code>app/</code> and <code>src/nexlara/</code>,
+business decisions in <code>docs/business-decisions.md</code>.
+</footer>
+</main>
+</body>
+</html>

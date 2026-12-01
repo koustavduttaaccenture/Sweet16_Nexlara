@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nexlara renewals — Sweet 16 POD prototype</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f5f6fa; --bg-alt: #ffffff; --bg-raise: #eef0f6;
+    --fg: #1b1e27; --muted: #5b6273; --border: #e1e4ec; --border-strong: #cfd3de;
+    --accent: #5b3fe0; --accent-soft: #4a2fc9; --accent-tint: #f0edff; --accent-line: #cfc5ff;
+    --good: #0c7d63; --good-tint: #e6f6f1; --good-line: #a9dccd;
+    --warn: #9a5b00; --warn-tint: #fff5e5; --warn-line: #f2cf96;
+    --bad: #b42d2d; --bad-tint: #fdecec; --bad-line: #f1b9b9;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  *, *::before, *::after { box-sizing: inherit; }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 15px; line-height: 1.45; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  svg[aria-hidden="true"] { width: 1.1em; height: 1.1em; vertical-align: -0.18em; flex: none; }
+  :focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
+
+  header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 24px; border-bottom: 1px solid var(--border); background: var(--bg-alt); }
+  .brand { font-weight: 700; font-size: 1.05rem; letter-spacing: -.01em; }
+  .brand span { color: var(--accent-soft); }
+  .proto { font-size: .78rem; color: var(--muted); border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px 10px; }
+  .top .spacer { flex: 1; }
+  .top label { color: var(--muted); font-size: .85rem; display: flex; align-items: center; gap: 8px; }
+
+  nav.steps { display: flex; gap: 6px; padding: 12px 24px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; align-items: center; }
+  nav.steps::-webkit-scrollbar { display: none; }
+  nav.steps[hidden] { display: none; }
+  .backbtn { display: inline-flex; align-items: center; gap: 6px; background: none; border: none; color: var(--accent-soft); font-weight: 600; cursor: pointer; padding: 6px 8px; border-radius: 8px; white-space: nowrap; }
+  .backbtn:hover { background: var(--accent-tint); }
+  .stepdiv { width: 1px; align-self: stretch; background: var(--border); margin: 4px 6px; flex: none; }
+  .stepbtn { display: flex; align-items: center; gap: 8px; background: transparent; border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; cursor: pointer; white-space: nowrap; color: var(--muted); }
+  .stepbtn .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .78rem; font-weight: 700; background: var(--bg-raise); color: var(--muted); }
+  .stepbtn.on { border-color: var(--accent-line); background: var(--accent-tint); color: var(--fg); }
+  .stepbtn.on .n { background: var(--accent); color: #fff; }
+  .stepbtn.done .n { background: var(--good); color: #fff; }
+  .stepbtn:disabled { opacity: .45; cursor: not-allowed; }
+
+  main { padding: 20px 24px 60px; max-width: 1440px; margin: 0 auto; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
+  .card { background: var(--bg-alt); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(20,24,40,.04); }
+  .card h2 { margin: 0 0 4px; font-size: 1.05rem; }
+  .card .sub { margin: 0 0 14px; color: var(--muted); font-size: .88rem; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 5px; min-width: 170px; flex: 1; }
+  .field > span { font-size: .8rem; color: var(--muted); }
+  select, input[type=number], input[type=date], input[type=text], textarea {
+    background: var(--bg); border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px 10px; min-height: 38px; width: 100%;
+  }
+  select:hover, input:hover { border-color: #aab0c0; }
+  textarea { resize: vertical; min-height: 64px; }
+
+  .mode { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 10px; font-size: .78rem; font-weight: 600; border: 1px solid var(--border-strong); color: var(--muted); }
+  .pill.good { background: var(--good-tint); border-color: var(--good-line); color: var(--good); }
+  .pill.warn { background: var(--warn-tint); border-color: var(--warn-line); color: var(--warn); }
+  .pill.bad { background: var(--bad-tint); border-color: var(--bad-line); color: var(--bad); }
+  .pill.accent { background: var(--accent-tint); border-color: var(--accent-line); color: var(--accent-soft); }
+
+  .btn { border-radius: 8px; padding: 8px 14px; border: 1px solid var(--border-strong); background: var(--bg-raise); cursor: pointer; font-weight: 600; font-size: .9rem; }
+  .btn:hover { border-color: #aab0c0; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #4a2fc9; }
+  .btn.good { background: var(--good-tint); border-color: var(--good-line); color: var(--good); }
+  .btn.ghost { background: transparent; }
+  .btn.small { padding: 4px 10px; font-size: .82rem; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.block { width: 100%; padding: 12px; font-size: 1rem; }
+
+  .tablewrap { overflow-x: auto; }
+  table.lines { width: 100%; border-collapse: collapse; min-width: 760px; }
+  table.lines th { text-align: left; font-size: .75rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  table.lines td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  table.lines td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table.lines tr.ai td { background: #f8f6ff; }
+  table.lines select { min-width: 150px; }
+  table.lines input[type=number] { width: 90px; }
+  .ainote { font-size: .8rem; color: var(--muted); }
+  .iconbtn { background: none; border: none; color: var(--muted); cursor: pointer; padding: 4px 6px; border-radius: 6px; font-size: 1.1rem; line-height: 1; }
+  .iconbtn:hover { color: var(--fg); background: var(--bg-raise); }
+
+  .totals { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; }
+  .total { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .total .k { font-size: .78rem; color: var(--muted); }
+  .total .v { font-size: 1.25rem; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  aside.assistant { position: sticky; top: 16px; }
+  .assistant .card { margin-bottom: 14px; }
+  .meter { height: 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); overflow: hidden; margin: 8px 0 6px; }
+  .meter > div { height: 100%; border-radius: 999px; transition: width .3s ease; }
+  .likely { display: flex; justify-content: space-between; align-items: baseline; }
+  .likely .v { font-size: 1.5rem; font-weight: 700; }
+  .factors { margin: 8px 0 0; padding: 0; list-style: none; font-size: .85rem; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
+
+  .checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .check { display: flex; gap: 10px; border-radius: 10px; padding: 10px 12px; border: 1px solid var(--border); }
+  .check svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+  .check .t { font-weight: 600; font-size: .9rem; }
+  .check .d { font-size: .85rem; color: var(--muted); margin-top: 2px; }
+  .check .fix { margin-top: 8px; }
+  .check.pass { background: var(--good-tint); border-color: var(--good-line); } .check.pass svg { color: var(--good); }
+  .check.warn { background: var(--warn-tint); border-color: var(--warn-line); } .check.warn svg { color: var(--warn); }
+  .check.block { background: var(--bad-tint); border-color: var(--bad-line); } .check.block svg { color: var(--bad); }
+  .check .d b { color: var(--fg); font-weight: 600; }
+
+  .preview { border-radius: 10px; padding: 12px 14px; border: 1px solid var(--accent-line); background: var(--accent-tint); margin-bottom: 12px; }
+  .preview .k { font-size: .78rem; color: var(--accent-soft); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+  .preview .v { font-weight: 700; margin: 3px 0 4px; }
+  .preview ul { margin: 0; padding-left: 18px; font-size: .85rem; color: var(--muted); }
+  .blocked { font-size: .85rem; color: var(--bad); margin-top: 8px; text-align: center; }
+
+  .banner { display: flex; gap: 16px; align-items: flex-start; border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; border: 1px solid var(--accent-line); background: var(--accent-tint); }
+  .banner.auto { border-color: var(--good-line); background: var(--good-tint); }
+  .banner svg { flex: none; width: 34px; height: 34px; color: var(--accent-soft); }
+  .banner.auto svg { color: var(--good); }
+  .banner h2 { margin: 0 0 4px; font-size: 1.3rem; }
+  .banner p { margin: 0 0 8px; color: var(--muted); }
+  .banner ul { margin: 0; padding-left: 18px; }
+
+  .chain { display: flex; align-items: stretch; gap: 0; overflow-x: auto; padding-bottom: 4px; }
+  .node { flex: 1 0 200px; background: var(--bg); border: 1px solid var(--border); border-top: 3px solid var(--border-strong); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+  .node.approved { border-top-color: var(--good); }
+  .node.waiting { border-top-color: var(--accent); }
+  .node.changes { border-top-color: var(--warn); }
+  .node.queued { opacity: .7; }
+  .node .role { font-weight: 700; }
+  .node .why { font-size: .84rem; color: var(--muted); }
+  .node .when { font-size: .78rem; color: var(--muted); }
+  .link { flex: 0 0 28px; display: grid; place-items: center; color: var(--muted); }
+  .demo { border: 1px dashed var(--border-strong); border-radius: 10px; padding: 12px 14px; margin-top: 14px; }
+  .demo .k { font-size: .78rem; color: var(--muted); margin-bottom: 8px; }
+  .demo .row { gap: 8px; align-items: center; }
+
+  .thread { display: flex; flex-direction: column; gap: 10px; max-height: 340px; overflow-y: auto; margin-bottom: 12px; }
+  .msg { border-radius: 10px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--border); }
+  .msg.me { background: var(--accent-tint); border-color: var(--accent-line); }
+  .msg .who { font-size: .78rem; color: var(--muted); margin-bottom: 3px; }
+  .empty { color: var(--muted); font-size: .88rem; }
+
+  table.audit { width: 100%; border-collapse: collapse; min-width: 720px; }
+  table.audit th { text-align: left; font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 8px; border-bottom: 1px solid var(--border); }
+  table.audit td { padding: 9px 8px; border-bottom: 1px solid var(--border); vertical-align: top; font-size: .9rem; }
+  table.audit td.time { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .result { border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
+  .result.good { background: var(--good-tint); border: 1px solid var(--good-line); }
+  .result.warn { background: var(--warn-tint); border: 1px solid var(--warn-line); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: .92rem; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; }
+  .note { color: var(--muted); font-size: .8rem; }
+
+
+  .navsep { flex: 1; }
+  .stepbtn.global { border-style: solid; }
+  .lanes { display: flex; flex-direction: column; gap: 16px; }
+  .lanehead { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; }
+  .lanehead .ic { flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-tint); color: var(--accent); }
+  .lanehead .ic svg { width: 22px; height: 22px; }
+  .lane.auto .lanehead .ic { background: var(--good-tint); color: var(--good); }
+  .lane.full .lanehead .ic { background: var(--warn-tint); color: var(--warn); }
+  .lanehead h2 { margin: 0 0 3px; }
+  .lanehead .when { margin: 0; color: var(--muted); font-size: .88rem; max-width: 900px; }
+  .path { display: flex; align-items: stretch; overflow-x: auto; padding-bottom: 4px; }
+  .pnode { flex: 1 0 140px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; min-height: 118px; display: flex; flex-direction: column; gap: 8px; }
+  .pnode .lbl { font-weight: 700; font-size: .88rem; }
+  .pnode .hint { font-size: .78rem; color: var(--muted); margin-top: -4px; }
+  .pnode.end { background: var(--good-tint); border-color: var(--good-line); }
+  .parrow { flex: 0 0 26px; display: grid; place-items: center; color: var(--muted); }
+  .markers { display: flex; flex-direction: column; gap: 6px; }
+  .marker { text-align: left; border-radius: 8px; padding: 6px 9px; cursor: pointer; background: var(--bg-alt); border: 1px solid var(--accent-line); box-shadow: 0 1px 2px rgba(20,24,40,.06); }
+  .marker b { display: block; font-size: .84rem; }
+  .marker span { display: block; font-size: .76rem; color: var(--muted); }
+  .marker.active { border: 2px solid var(--accent); }
+  .marker.st-approved { border-color: var(--good-line); }
+  .marker.st-changes { border-color: var(--warn-line); }
+  .marker.st-draft { border-style: dashed; border-color: var(--border-strong); }
+  table.where { width: 100%; border-collapse: collapse; min-width: 720px; }
+  table.where th { text-align: left; font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 8px; border-bottom: 1px solid var(--border); }
+  table.where td { padding: 10px 8px; border-bottom: 1px solid var(--border); font-size: .9rem; vertical-align: top; }
+  .mini { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }
+  .dot.done { background: var(--good); }
+  .dot.now { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+  .dot.ask { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-tint); }
+
+  .grp { font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 14px 0 8px; display: flex; align-items: center; gap: 8px; }
+  .grp:first-child { margin-top: 0; }
+  .grp .cnt { background: var(--bg-raise); border-radius: 999px; padding: 0 7px; font-size: .72rem; }
+  .check .tag { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(0,0,0,.06); color: var(--muted); }
+  .check .fix { display: flex; gap: 6px; flex-wrap: wrap; }
+  details.passes summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; color: var(--good); font-weight: 600; font-size: .88rem; padding: 6px 2px; }
+  details.passes summary::-webkit-details-marker { display: none; }
+  details.passes[open] summary { margin-bottom: 8px; }
+  .counts { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 12px; }
+  .interest { display: flex; flex-wrap: wrap; gap: 8px; }
+  .interest label { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-strong); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: .9rem; background: var(--bg-alt); }
+  .interest input { accent-color: var(--accent); }
+  .interest label:has(input:checked) { background: var(--accent-tint); border-color: var(--accent-line); color: var(--accent-soft); font-weight: 600; }
+  .ferr { color: var(--bad); font-size: .82rem; min-height: 1.2em; margin-top: 4px; }
+  table.rev { width: 100%; border-collapse: collapse; min-width: 560px; }
+  table.rev th { text-align: left; font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  table.rev td { padding: 8px; border-bottom: 1px solid var(--border); font-size: .9rem; }
+  table.rev td.num, table.rev th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.rev td.diff { color: var(--warn); font-weight: 600; }
+  .dealbar { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; }
+  .dealbar .k { font-size: .76rem; color: var(--muted); }
+  .dealbar .v { font-weight: 600; }
+  .card h2 + .row, .card h2 + .tablewrap { margin-top: 12px; }
+
+  input.invalid, select.invalid { border-color: var(--bad) !important; background: #fff6f6; }
+  input.warned { border-color: #e3b35c; }
+  .imsg { min-height: 0; }
+  .imsg:empty { display: none; }
+  .ierr, .iwarn { display: inline-flex; align-items: center; gap: 4px; font-size: .76rem; font-weight: 600; margin-top: 4px; line-height: 1.25; }
+  .ierr { color: var(--bad); } .iwarn { color: var(--warn); }
+  .pct { position: relative; display: inline-block; }
+  .pct input { width: 80px; padding-right: 24px; }
+  .pct::after { content: "%"; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  table.lines input[type=text] { width: 90px; }
+  table.lines td { vertical-align: top; }
+
+  .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 3px; background: var(--bg); }
+  .seg button { border: none; background: transparent; border-radius: 999px; padding: 6px 14px; font-weight: 600; font-size: .86rem; cursor: pointer; color: var(--muted); }
+  .seg button.on { background: var(--accent); color: #fff; }
+  #roleSel { min-height: 34px; padding: 5px 10px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  td.flag { background: var(--warn-tint); color: var(--warn); font-weight: 700; }
+  .interest label.off { opacity: .55; cursor: not-allowed; background: var(--bg); }
+  .interest label small { font-size: .72rem; color: var(--muted); margin-left: 2px; }
+  .interest label:has(input[type=radio]) { border-radius: 10px; }
+  .interest label:has(input[type=radio]:checked) { background: var(--accent-tint); border-color: var(--accent-line); color: var(--fg); font-weight: 500; }
+  textarea.invalid { border-color: var(--bad) !important; }
+
+  .tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tile { text-align: left; background: var(--bg-alt); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 1px 2px rgba(20,24,40,.04); }
+  .tile:hover { border-color: var(--border-strong); }
+  .tile.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+  .tile .k { font-size: .82rem; color: var(--muted); font-weight: 600; }
+  .tile .v { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
+  .filters { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; align-items: flex-end; }
+  .filters .field { min-width: 150px; flex: 0 1 180px; }
+  .filters .field.grow { flex: 1 1 240px; }
+  .ministep { display: flex; gap: 3px; width: 120px; }
+  .ministep span { flex: 1; height: 6px; border-radius: 3px; background: var(--border); }
+  .ministep span.done { background: var(--good); }
+  .ministep span.now { background: var(--accent); }
+  .stlabel { font-weight: 600; margin-top: 6px; font-size: .9rem; }
+  table.where td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  .btn.danger { background: var(--bad-tint); border-color: var(--bad-line); color: var(--bad); }
+  .btn.danger:hover { background: #fbdcdc; }
+  .banner.bad { border-color: var(--bad-line); background: var(--bad-tint); }
+  .banner.bad svg { color: var(--bad); }
+  .result.bad { background: var(--bad-tint); border: 1px solid var(--bad-line); }
+  .node.rejected { border-top-color: var(--bad); }
+  .dot.rej { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-tint); }
+  .ministep span.bad { background: var(--bad); }
+  .landtabs { margin-bottom: 16px; }
+  .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  table.audit td .pill { white-space: nowrap; }
+
+  .alerts { display: flex; flex-direction: column; gap: 10px; }
+  .alert { display: flex; align-items: center; gap: 14px; border-radius: 12px; padding: 14px 18px; background: #fff3dd; border: 1px solid #f2c77a; border-left: 5px solid #e29a1a; }
+  .alert.late { background: #fdeaea; border-color: #f1b9b9; border-left-color: var(--bad); }
+  .alert.calm { background: var(--good-tint); border-color: var(--good-line); border-left-color: var(--good); color: var(--good); }
+  .alert .alert-ic svg { width: 24px; height: 24px; color: #b46d00; }
+  .alert.late .alert-ic svg { color: var(--bad); }
+  .alert.calm > svg { width: 22px; height: 22px; }
+  .alert-body { flex: 1; min-width: 0; }
+  .alert-t { font-weight: 700; font-size: 1rem; color: #6b3f00; }
+  .alert.late .alert-t { color: #8a1f1f; }
+  .alert.calm .alert-t { color: var(--good); }
+  .alert-d { font-size: .88rem; color: #6b4a1a; margin-top: 2px; }
+  .alert.late .alert-d { color: #7a3434; }
+  .nextlist { display: flex; flex-direction: column; gap: 6px; }
+  .nextrow { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px dashed var(--border-strong); border-radius: 10px; background: var(--bg-alt); }
+  .nextrow .note { flex: 1; }
+  table.decided td.reason { max-width: 340px; color: var(--muted); }
+  table.decided td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  @media (max-width: 640px) { .alert { flex-wrap: wrap; } }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .kpis.small { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .kpi { background: var(--bg-alt); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(20,24,40,.04); border-top: 3px solid var(--border); }
+  .kpis.small .kpi { box-shadow: none; background: var(--bg); }
+  .kpi.good { border-top-color: var(--good); } .kpi.mid { border-top-color: #e29a1a; } .kpi.bad { border-top-color: var(--bad); }
+  .kpi-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .kpi-top .pill { white-space: nowrap; flex: none; }
+  .kpis + .card { margin-top: 16px; }
+  .kpi .k { font-size: .84rem; color: var(--muted); font-weight: 600; }
+  .kpi .v { font-size: 1.7rem; font-weight: 700; margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
+  .kpi .track { position: relative; height: 8px; border-radius: 999px; background: var(--bg-raise); margin: 4px 0 8px; }
+  .kpi .track .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--accent); }
+  .kpi.good .track .fill { background: var(--good); } .kpi.mid .track .fill { background: #e29a1a; } .kpi.bad .track .fill { background: var(--bad); }
+  .kpi .mark { position: absolute; top: -4px; width: 3px; height: 16px; border-radius: 2px; transform: translateX(-1px); }
+  .mark.base, .sw.base { background: #8a8fa0; } .mark.tgt, .sw.tgt { background: var(--fg); }
+  .cmp { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .8rem; color: var(--muted); }
+  .cmp span { display: inline-flex; align-items: center; gap: 5px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+  .sw.good { background: var(--good); } .sw.warn { background: #e29a1a; } .sw.bad { background: var(--bad); }
+  .stack { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--bg-raise); margin: 4px 0 8px; }
+  .stack span.good { background: var(--good); } .stack span.accent { background: var(--accent); } .sw.accent { background: var(--accent); } .stack span.warn { background: #e29a1a; } .stack span.bad { background: var(--bad); }
+
+  @media (max-width: 1080px) {
+    .layout { grid-template-columns: 1fr; }
+    aside.assistant { position: static; }
+    .two { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    header.top, nav.steps { padding-left: 14px; padding-right: 14px; }
+    main { padding: 14px 14px 50px; }
+    .totals { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .link { transform: rotate(90deg); flex-basis: 24px; }
+    .chain { flex-direction: column; }
+    .node { flex-basis: auto; }
+    .path { flex-direction: column; }
+    .pnode { min-height: 0; }
+    .parrow { transform: rotate(90deg); }
+  }
+  @media (prefers-reduced-motion: reduce) { .meter > div { transition: none; } }
+
+  .flash { background: var(--good-tint); border: 1px solid var(--good-line); color: var(--good); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-weight: 600; }
+  .sumrow { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin-bottom: 16px; }
+  .sumrow > div { background: var(--bg-alt); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; display: flex; flex-direction: column; }
+  .sumrow .v { font-size: 1.45rem; font-weight: 700; } .sumrow .k { color: var(--muted); font-size: .85rem; }
+  table.worklist td { vertical-align: middle; }
+  table.worklist tr td:first-child { border-left: 4px solid transparent; }
+  table.worklist tr.rag-red td:first-child { border-left-color: var(--bad); }
+  table.worklist tr.rag-amber td:first-child { border-left-color: #e29a1a; }
+  table.worklist tr.rag-green td:first-child { border-left-color: var(--good); }
+  td.rank { font-weight: 700; color: var(--muted); width: 36px; text-align: center; }
+  td .why { font-size: .82rem; color: var(--fg); margin-top: 4px; max-width: 280px; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .soon { color: var(--bad); }
+  .btn.warnb { background: var(--warn-tint); border-color: var(--warn-line); color: var(--warn); }
+  .btn.good { background: var(--good-tint); border-color: var(--good-line); color: var(--good); }
+  .acct .dealbar { justify-content: flex-end; }
+  .ready { font-size: 1.6rem; font-weight: 800; }
+  .fastlane { display: flex; gap: 10px; border-radius: 10px; padding: 10px 12px; margin-top: 12px; }
+  .fastlane svg { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+  .fastlane.yes { background: var(--good-tint); border: 1px solid var(--good-line); color: var(--good); }
+  .fastlane.no { background: var(--warn-tint); border: 1px solid var(--warn-line); color: #6b3f00; }
+  .fastlane ul { margin: 4px 0 0; padding-left: 18px; font-size: .85rem; }
+  .gain { margin-top: 10px; background: var(--accent-tint); border: 1px solid var(--accent-line); border-radius: 10px; padding: 10px 12px; font-size: .88rem; }
+  .gain .btn { margin-left: 6px; }
+  .convertcard { background: #f3f0ff; border-color: var(--accent-line); }
+  .convertcard svg { width: 20px; height: 20px; color: var(--accent); flex: none; margin-top: 2px; }
+  .check.tip { background: #f3f0ff; border-color: var(--accent-line); } .check.tip svg { color: var(--accent); }
+  table.rq td.cur, td.cur { color: var(--muted); white-space: nowrap; }
+  td.lnum { color: var(--muted); font-weight: 700; width: 24px; }
+  .timeline { list-style: none; margin: 0; padding: 0; position: relative; }
+  .timeline li { display: flex; gap: 12px; padding: 0 0 16px; position: relative; }
+  .timeline li:not(:last-child)::before { content: ""; position: absolute; left: 7px; top: 18px; bottom: 0; width: 2px; background: var(--border); }
+  .tdot { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--bg-alt); border: 2px solid var(--border-strong); margin-top: 2px; }
+  .timeline li.done .tdot { background: var(--good); border-color: var(--good); }
+  .timeline li.now .tdot { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-tint); }
+  .timeline li.ask .tdot { background: #e29a1a; border-color: #e29a1a; }
+  .timeline li.bad .tdot { background: var(--bad); border-color: var(--bad); }
+  .tt { font-weight: 700; } .td { color: var(--muted); font-size: .86rem; margin-top: 2px; } .tq { font-size: .88rem; margin-top: 4px; }
+  .resolved { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .resolved li { display: flex; gap: 10px; border-radius: 10px; padding: 10px 12px; }
+  .resolved li svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+  .resolved li.accepted { background: var(--good-tint); border: 1px solid var(--good-line); } .resolved li.accepted svg { color: var(--good); }
+  .resolved li.kept { background: var(--warn-tint); border: 1px solid var(--warn-line); } .resolved li.kept svg { color: var(--warn); }
+  .resolved .t { font-weight: 600; } .resolved .d { font-size: .85rem; color: var(--muted); margin-top: 2px; }
+  .why-you { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); font-size: .9rem; }
+  .msg.qmsg { border-color: var(--warn-line); background: var(--warn-tint); }
+  @media (max-width: 900px) { .sumrow { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+
+  .nudges { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .nudge { border-radius: 12px; padding: 14px 16px; border: 1px solid; border-left-width: 5px; display: flex; flex-direction: column; gap: 8px; }
+  .nudge-h { display: flex; align-items: center; gap: 8px; }
+  .nudge-h svg { width: 20px; height: 20px; }
+  .nudge-h .cnt { background: rgba(0,0,0,.07); border-radius: 999px; padding: 0 8px; font-size: .78rem; font-weight: 700; }
+  .nudge-h .iconbtn { margin-left: auto; }
+  .nudge p { margin: 0; font-size: .86rem; }
+  .nrow { display: flex; align-items: center; gap: 10px; justify-content: space-between; background: rgba(255,255,255,.65); border-radius: 8px; padding: 7px 10px; }
+  .nrow b { display: block; font-size: .86rem; } .nrow span { display: block; font-size: .76rem; color: var(--muted); }
+  .nrow .btn { flex: none; }
+  .linkbtn { background: none; border: none; padding: 0; color: inherit; font-weight: 700; cursor: pointer; text-align: left; font-size: .84rem; text-decoration: underline; text-underline-offset: 3px; }
+  .n-bad { background: #fdecec; border-color: #f1b9b9; border-left-color: var(--bad); color: #7a1f1f; } .n-bad .nudge-h svg { color: var(--bad); }
+  .n-warn { background: #fff3dd; border-color: #f2c77a; border-left-color: #e29a1a; color: #6b3f00; } .n-warn .nudge-h svg { color: #b46d00; }
+  .n-info { background: #eef3ff; border-color: #c5d4fa; border-left-color: #3b6fe0; color: #1d3a7a; } .n-info .nudge-h svg { color: #3b6fe0; }
+  .n-good { background: var(--good-tint); border-color: var(--good-line); border-left-color: var(--good); color: #0b5a47; } .n-good .nudge-h svg { color: var(--good); }
+  .agentbar { display: flex; gap: 12px; align-items: flex-start; background: #f3f0ff; border: 1px solid var(--accent-line); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; }
+  .agentbar svg { width: 22px; height: 22px; color: var(--accent); flex: none; }
+  .needtxt { color: #9a5b00; font-weight: 600; }
+  .src { display: inline-block; font-size: .68rem; font-weight: 700; border-radius: 4px; padding: 1px 6px; margin-left: 4px; vertical-align: middle; text-transform: none; letter-spacing: 0; }
+  .src-last { background: #eef0f6; color: #4b5263; } .src-quote { background: var(--accent-tint); color: var(--accent-soft); } .src-crm { background: #e5f0ff; color: #1d4fa8; }
+  .src-agent { background: #f3f0ff; color: var(--accent); } .src-need { background: var(--warn-tint); color: var(--warn); } .src-none { background: #f1f2f5; color: var(--muted); } .src-you { background: var(--good-tint); color: var(--good); }
+  .rofield { min-height: 38px; display: flex; align-items: center; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px dashed var(--border-strong); }
+  input.needs { border-color: #e3b35c; background: #fffaf0; }
+  .field.grow2 { flex: 2 1 280px; }
+  .pill.info { background: #eef3ff; border-color: #c5d4fa; color: #1d4fa8; }
+  td .sig { font-size: .76rem; color: var(--muted); margin-top: 4px; white-space: nowrap; }
+  .alert-sig { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .alert-sig .pill { background: rgba(255,255,255,.7); }
+  table.worklist .pill, table.worklist .btn { white-space: nowrap; }
+  table.worklist td { padding-left: 6px; padding-right: 6px; }
+  .filters .field { flex: 1 1 130px; min-width: 120px; }
+  .thf { display: flex; flex-direction: column; gap: 5px; }
+  .thf select, .thf input { min-height: 30px; padding: 4px 8px; font-size: .8rem; text-transform: none; letter-spacing: 0; font-weight: 500; min-width: 96px; }
+  .thf .linkbtn { text-transform: none; letter-spacing: 0; color: var(--accent); }
+  table.worklist thead th { vertical-align: bottom; }
+  .morerisk { display: block; margin: 8px 0 20px; color: var(--accent-soft); }
+  .alerts + :not(.morerisk) { margin-top: 20px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-tick" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m7.5 12.3 3 3 6-6.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19L12 3.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 6H15a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5 4.5 13.5H11L10 21.5l8.5-11H12l1-8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+</svg>
+<header class="top">
+  <div class="brand">Nexlara <span>Renewals</span></div>
+  <div class="spacer"></div>
+  <button class="btn small ghost" id="reset">Reset demo</button>
+  <div id="personaBox" style="display:flex;gap:10px;align-items:center"></div>
+</header>
+<nav class="steps" id="steps" aria-label="Renewal steps"></nav>
+<main id="app"></main>
+<script>
+/* ---------- Sample data (shaped like the brief's CSVs: sku_catalogue, renewal_risk_signals) ---------- */
+const CATALOGUE = [
+  { id:'HCM-CORE', name:'Cloud HCM Core', model:'sub', unit:'user', list:180, floor:130 },
+  { id:'HCM-PAY', name:'Cloud HCM Payroll', model:'sub', unit:'user', list:95, floor:70 },
+  { id:'ERP-FIN', name:'Cloud ERP Finance', model:'sub', unit:'user', list:420, floor:300 },
+  { id:'ERP-SCM', name:'Cloud ERP Supply Chain', model:'subuse', unit:'user', list:380, floor:270 },
+  { id:'ANA-PLUS', name:'Cloud Analytics Plus', model:'use', unit:'credit pack', list:12000, floor:9000 },
+  { id:'HCM-LEGACY', name:'HCM Classic', model:'sub', unit:'user', list:110, floor:80, retired:true, successor:'HCM-CORE' },
+  { id:'ANA-CLASSIC', name:'Analytics Classic', model:'licence', unit:'licence', list:9500, floor:7000, retired:true, successor:'ANA-PLUS' }
+];
+const MODEL = { sub:{ l:'Subscription', rec:'Monthly over the term' }, subuse:{ l:'Subscription + usage', rec:'Monthly, plus usage as used' }, use:{ l:'Usage-based', rec:'As used (estimated)' }, licence:{ l:'Licence + maintenance', rec:'Licence at signing, maintenance over the term' } };
+const ACCOUNTS = [
+  { id:'brightwell', owner:'Lars Brandt (AE)', name:'Brightwell Logistics GmbH', segment:'Corporate', region:'DACH', ends:45, months:12, payment:'annual', lines:[{sku:'HCM-CORE',qty:300,disc:10,list:172},{sku:'HCM-PAY',qty:300,disc:10,list:95}], sig:{ adopt:5, active:88, nps:52, npsPrev:48, contact:12, tickets:1 } },
+  { id:'kestrel', owner:'Lars Brandt (AE)', name:'Kestrel Foods AB', segment:'Corporate', region:'Nordics', ends:28, months:12, payment:'quarterly', lines:[{sku:'ERP-FIN',qty:150,disc:25,list:420,incentive:true},{sku:'HCM-LEGACY',qty:120,disc:10,list:110},{sku:'ANA-CLASSIC',qty:2,disc:0,list:9500}], sig:{ adopt:-30, active:58, nps:18, npsPrev:35, contact:60, tickets:7 } },
+  { id:'halvorsen', owner:'Sofia Marin (AE)', name:'Halvorsen Group Inc.', segment:'Enterprise', region:'North America', ends:75, months:36, payment:'monthly', lines:[{sku:'ERP-FIN',qty:1500,disc:25,list:420},{sku:'HCM-CORE',qty:4400,disc:30,list:180}], sig:{ adopt:-8, active:81, nps:35, npsPrev:38, contact:20, tickets:3 } },
+  { id:'vandermeer', owner:'Tom Becker (AE)', name:'Vandermeer Retail BV', segment:'Corporate', region:'Benelux', ends:120, months:24, payment:'annual', lines:[{sku:'ERP-FIN',qty:400,disc:20,list:420}], sig:{ adopt:12, active:92, nps:61, npsPrev:55, contact:8, tickets:0 } },
+  { id:'southcross', owner:'Sofia Marin (AE)', name:'Southcross Health Pty', segment:'Enterprise', region:'ANZ', ends:20, months:36, payment:'annual', lines:[{sku:'HCM-CORE',qty:2500,disc:35,list:180}], sig:{ adopt:-18, active:70, nps:22, npsPrev:30, contact:25, tickets:5, champ:true } },
+  { id:'aldermoor', owner:'Tom Becker (AE)', name:'Aldermoor Pharma NV', segment:'Corporate', region:'Benelux', ends:35, months:36, payment:'annual', lines:[{sku:'HCM-CORE',qty:800,disc:15,list:175},{sku:'ERP-FIN',qty:200,disc:15,list:410}], sig:{ adopt:-5, active:83, nps:28, npsPrev:45, contact:15, tickets:2 } },
+  { id:'norrvik', owner:'Lars Brandt (AE)', name:'Norrvik Shipping AS', segment:'Enterprise', region:'Nordics', ends:60, months:36, payment:'annual', lines:[{sku:'ERP-FIN',qty:2000,disc:20,list:410},{sku:'HCM-CORE',qty:3000,disc:15,list:175}], sig:{ adopt:-4, active:82, nps:57, npsPrev:52, contact:6, tickets:1 } },
+  { id:'calloway', owner:'Lars Brandt (AE)', name:'Calloway Foods Ltd', segment:'Enterprise', region:'ANZ', ends:15, months:36, payment:'monthly', lines:[{sku:'ERP-FIN',qty:600,disc:20,list:420}], sig:{ adopt:-16, active:78, nps:40, npsPrev:41, contact:10, tickets:4 } },
+  { id:'pemberton', owner:'Tom Becker (AE)', name:'Pemberton Labs GmbH', segment:'Corporate', region:'DACH', ends:50, months:12, payment:'annual', lines:[{sku:'HCM-CORE',qty:500,disc:30,list:180}], sig:{ adopt:-12, active:76, nps:26, npsPrev:31, contact:33, tickets:2 } },
+  { id:'mariposa', owner:'Sofia Marin (AE)', name:'Mariposa Hotels SA', segment:'Corporate', region:'DACH', ends:170, months:12, payment:'annual', lines:[{sku:'HCM-CORE',qty:200,disc:5,list:180}], sig:{ adopt:3, active:86, nps:49, npsPrev:47, contact:21, tickets:0 } },
+  { id:'oakridge', owner:'Sofia Marin (AE)', name:'Oakridge Freight Ltd', segment:'Corporate', region:'ANZ', ends:85, months:24, payment:'annual', lines:[{sku:'ERP-FIN',qty:120,disc:10,list:410},{sku:'ERP-SCM',qty:120,disc:10,list:360}], sig:{ adopt:-22, active:64, nps:31, npsPrev:40, contact:52, tickets:3 } },
+  { id:'lumen', owner:'Tom Becker (AE)', name:'Lumen Retail plc', segment:'Corporate', region:'Benelux', ends:-6, months:12, payment:'annual', lines:[{sku:'HCM-CORE',qty:250,disc:10,list:175}], sig:{ adopt:-6, active:80, nps:34, npsPrev:36, contact:19, tickets:2 } },
+  { id:'tidewater', owner:'Lars Brandt (AE)', name:'Tidewater Ports Ltd', segment:'Enterprise', region:'ANZ', ends:-3, months:24, payment:'quarterly', lines:[{sku:'ERP-FIN',qty:350,disc:15,list:410},{sku:'ERP-SCM',qty:200,disc:15,list:360}], sig:{ adopt:2, active:85, nps:33, npsPrev:36, contact:38, tickets:1 } }
+];
+const PEOPLE = { brightwell:['Anna Keller','Head of HR Operations'], kestrel:['Erik Lund','CFO'], halvorsen:['Megan Ortiz','VP Procurement'], vandermeer:['Sophie de Vries','Finance Director'], southcross:['Liam Chen','COO'], aldermoor:['Pieter Janssens','HR Director'], norrvik:['Ingrid Solberg','CFO'], calloway:['Grace Whitaker','Head of IT'], pemberton:['Jonas Weber','Managing Director'], mariposa:['Clara Moreno','HR Manager'], oakridge:['Tom Gallagher','Operations Director'], lumen:['Hanna Vos','HR Director'], tidewater:['Ravi Patel','CFO'] };
+const ADDR = { DACH:'Friedrichstraße 112, 10117 Berlin, Germany', Nordics:'Strandvägen 7, 114 56 Stockholm, Sweden', 'North America':'350 Fifth Avenue, New York, NY 10118, USA', Benelux:'Herengracht 450, 1017 CA Amsterdam, Netherlands', ANZ:'1 Macquarie Place, Sydney NSW 2000, Australia' };
+const CRM_EXTRA = { norrvik:{ sigLeft:true, newSig:['Lars Halvorsen','Chief Financial Officer'], poRequired:true }, southcross:{ sigLeft:true, newSig:['Amelia Hart','Acting COO'] }, kestrel:{ poRequired:true }, halvorsen:{ special:'Monthly in arrears billing per Master Agreement (2023).' }, calloway:{ special:'Arrears billing required by customer procurement policy.' } };
+function lastContract(a) {
+  const p = PEOPLE[a.id] || ['Finance Team','Finance'], dom = a.name.split(' ')[0].toLowerCase().replace(/[^a-z]/g, '') + '.example', x = CRM_EXTRA[a.id] || {};
+  const email = n => n.toLowerCase().split(' ').join('.') + '@' + dom;
+  return { legal:a.name, address:ADDR[a.region], billName:'Accounts Payable', billEmail:'ap@' + dom, sigName:p[0], sigTitle:p[1], sigEmail:email(p[0]), po:x.poRequired ? '' : 'PO-' + (40000 + a.name.length * 137), lastPo:'PO-' + (39000 + a.name.length * 131),
+    poRequired:!!x.poRequired, sigLeft:!!x.sigLeft, newSig:x.newSig ? { name:x.newSig[0], title:x.newSig[1], email:email(x.newSig[0]) } : null, autoRenew:'no', special:x.special || '' };
+}
+const PAYMENTS = [ {v:'annual', l:'Annually in advance'}, {v:'quarterly', l:'Quarterly in advance'}, {v:'monthly', l:'Monthly in arrears (non-standard)', nonstd:true} ];
+const USAGE = [ {v:'', l:'Not set'}, {v:'actual', l:'Last year’s actual usage'}, {v:'low', l:'Lower than last year'}, {v:'high', l:'Higher than last year'} ];
+const STD_LENGTHS = [12, 24, 36];
+const LIMITS = { fastDisc:15, faDisc:30, maxDisc:50, fastValue:500000, boardValue:1000000, spread:20, scopeDrop:10 };
+const SLA = { FA:4, CFO:24, BOARD:72 };
+const ROLE_LABEL = { FA:'First Approver', CFO:'Market Unit CFO', BOARD:'Board', SYS:'Fast lane' };
+const ROUTE_NAME = { auto:'Fast approval', targeted:'Targeted review', full:'Full approval chain' };
+const ME = 'Lars Brandt (AE)';
+const seller = () => (R && R.acct && R.acct.owner) || ME;
+
+/* ---------- Helpers ---------- */
+const eur = n => new Intl.NumberFormat('en-IE', { style:'currency', currency:'EUR', maximumFractionDigits:0 }).format(n);
+const num = n => new Intl.NumberFormat('en-IE').format(n);
+const pct1 = n => (Math.round(n * 10) / 10).toString();
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sku = id => CATALOGUE.find(c => c.id === id);
+const icon = (id, cls='') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const iso = d => new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+const today = () => iso(new Date());
+const addDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
+const dayDiff = (a, b) => Math.round((new Date(a + 'T00:00') - new Date(b + 'T00:00')) / 86400000);
+const nice = s => s ? new Date(s + 'T00:00').toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }) : '—';
+const time = d => new Date(d).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+const stamp = d => { d = new Date(d); return d.toDateString() === new Date().toDateString() ? time(d) : d.toLocaleDateString('en-GB', { day:'numeric', month:'short' }) + ' ' + time(d); };
+const ago = mins => new Date(Date.now() - mins * 60000);
+const dur = h => h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.floor(h)} h${h % 1 >= 0.25 ? ' ' + Math.round((h % 1) * 60) + ' min' : ''}` : `${Math.round(h / 24)} days`;
+const sinceH = d => (Date.now() - new Date(d)) / 3600000;
+function opt(list, cur, val = x => x.v ?? x, lab = x => x.l ?? x) { return list.map(x => `<option value="${esc(val(x))}" ${String(val(x)) === String(cur) ? 'selected' : ''}>${esc(lab(x))}</option>`).join(''); }
+const msgHtml = (err, warn) => err ? `<span class="ierr">${icon('i-stop')}${esc(err)}</span>` : warn ? `<span class="iwarn">${icon('i-warn')}${esc(warn)}</span>` : '';
+const cls = h => h.err ? 'invalid' : h.warn ? 'warned' : '';
+
+/* free-text entry parsing */
+function parseNum(raw, { empty, whole, min, max, minMsg, maxMsg }) {
+  const t = String(raw ?? '').trim().replace(/,/g, '').replace(/%$/, '').trim();
+  if (!t) return { err: empty };
+  if (!/^-?\d+(\.\d+)?$/.test(t)) return { err: 'Numbers only' };
+  const n = Number(t);
+  if (whole && !Number.isInteger(n)) return { err: 'Whole numbers only' };
+  if (n < min) return { err: minMsg };
+  if (max !== undefined && n > max) return { err: maxMsg };
+  return { n };
+}
+function guessNum(raw, whole) { const t = String(raw || '').trim().replace(/[oO]/g, '0').replace(/[lI|]/g, '1').replace(/[^0-9.]/g, ''); if (!t || isNaN(Number(t))) return null; let n = Number(t); if (whole) n = Math.round(n); return n; }
+const parseQty = raw => parseNum(raw, { empty:'Enter a quantity', whole:true, min:1, minMsg:'Must be at least 1' });
+const parseDisc = raw => parseNum(raw, { empty:'Enter a discount (0 if none)', whole:false, min:0, max:100, minMsg:'Can’t be negative', maxMsg:'Can’t be over 100%' });
+const parseMonths = raw => parseNum(raw, { empty:'Enter a length', whole:true, min:1, max:120, minMsg:'At least 1 month', maxMsg:'120 months maximum' });
+function setQty(l, raw) { const p = parseQty(raw); l.qtyIn = String(raw); l.qtyErr = p.err || ''; if (!p.err) { l.qty = p.n; l.qtyLast = p.n; } else l.qty = 0; }
+function setDisc(l, raw) { const p = parseDisc(raw); l.discIn = String(raw); l.discErr = p.err || ''; if (!p.err) { l.disc = p.n; l.discLast = p.n; } else l.disc = 0; }
+function setMonths(R, raw) { const p = parseMonths(raw); R.monthsIn = String(raw); R.monthsErr = p.err || ''; if (!p.err) R.months = p.n; }
+const round1 = n => Math.round(n * 10) / 10;
+
+/* ---------- Risk (renewal_risk_signals) ---------- */
+function riskOf(a) {
+  const s = a.sig, d = [];
+  if (s.adopt < 0) d.push([Math.abs(s.adopt) * 1.3, `Adoption down ${Math.abs(s.adopt)}%`]);
+  if (s.contact > 45) d.push([22, `no contact in ${s.contact} days`]); else if (s.contact > 30) d.push([11, `no contact in ${s.contact} days`]);
+  if (s.champ) d.push([20, 'champion has left']);
+  if (s.nps < s.npsPrev - 10) d.push([12, `NPS fell from ${s.npsPrev} to ${s.nps}`]); else if (s.nps < 25) d.push([10, `NPS ${s.nps}`]);
+  if (a.ends < 0) d.unshift([25, `contract expired ${-a.ends} days ago`]);
+  if (s.tickets >= 4) d.push([s.tickets * 2, `${s.tickets} open support tickets`]);
+  if (s.active < 70) d.push([10, `only ${s.active}% of users active`]);
+  const good = []; if (s.adopt > 0) good.push(`Usage up ${s.adopt}%`); if (s.contact <= 14) good.push(`contact ${s.contact} days ago`); if (s.nps >= 45) good.push(`NPS ${s.nps}`);
+  let score = 18 + d.reduce((x, y) => x + y[0], 0) - (s.adopt > 0 ? s.adopt : 0);
+  score = Math.max(5, Math.min(95, Math.round(score)));
+  const rag = score >= 60 ? 'red' : score >= 35 ? 'amber' : 'green';
+  const parts = d.length ? d.sort((x, y) => y[0] - x[0]).slice(0, 2).map(x => x[1]) : good.slice(0, 2);
+  const reason = parts.length ? parts.join(', ').replace(/^./, c => c.toUpperCase()) : 'No risk signals';
+  return { score, rag, reason };
+}
+function signals(a) {
+  const g = a.sig;
+  const ad = g.adopt <= -15 || g.active < 65 ? 'bad' : g.adopt < 0 || g.active < 80 ? 'warn' : 'good';
+  const en = g.contact > 45 || g.nps < 25 || g.champ ? 'bad' : g.contact > 30 || g.nps < 35 || g.nps < g.npsPrev - 10 ? 'warn' : 'good';
+  return {
+    ad:{ c:ad, l:{ bad:'Dropping', warn:'Slipping', good:'Healthy' }[ad], sub:`${g.adopt > 0 ? '+' : g.adopt < 0 ? '−' : ''}${Math.abs(g.adopt)}% usage · ${g.active}% active` },
+    en:{ c:en, l:{ bad:'Disengaged', warn:'Cooling', good:'Engaged' }[en], sub:`${g.champ ? 'Champion left · ' : ''}Contact ${g.contact === 0 ? 'today' : g.contact + ' days ago'} · NPS ${g.nps}${g.nps < g.npsPrev - 10 ? ` (was ${g.npsPrev})` : ''}` }
+  };
+}
+const sigPills = a => { const s2 = signals(a); return `<span class="pill ${s2.ad.c}" title="${esc(s2.ad.sub)}">Adoption: ${s2.ad.l}</span><span class="pill ${s2.en.c}" title="${esc(s2.en.sub)}">Engagement: ${s2.en.l}</span>`; };
+const RAG = { red:'bad', amber:'warn', green:'good' }, RAG_L = { red:'High risk', amber:'Medium risk', green:'Low risk' };
+
+/* ---------- State: one renewal per account ---------- */
+const UI = { persona:'ae', view:'home', role:'FA', aview:'inbox', reviewKey:null, filter:'all', q:'', df:'all' };
+let RENEWALS = {}, ORDER = [], ACTIVE = null, R = null;
+const acctEnd = a => addDays(a.ends);
+const expTxt = a => a.ends < 0 ? `Expired ${-a.ends} day${a.ends === -1 ? '' : 's'} ago` : a.ends === 0 ? 'Expires today' : `${a.ends} days`;
+const expKey = a => a.ends < 0 ? 'passed' : a.ends <= 30 ? '30' : a.ends <= 90 ? '90' : 'later';
+const startDate = a => addDays(a.ends + 1);
+const curACV = a => a.lines.reduce((x, l) => x + l.qty * l.list * (1 - l.disc / 100), 0);
+function log(actor, action, detail, channel = 'In system', at) { R.audit.push({ at: at || new Date(), actor, action, detail, channel }); }
+function withR(r, fn) { const p = R; R = r; try { return fn(); } finally { R = p; } }
+function blank(a) {
+  return { key:a.id, acct:a, status:'none', lines:[], months:a.months, monthsIn:String(a.months), monthsErr:'', payment:a.payment, usage:'', start:startDate(a),
+    resolved:{}, resolutions:[], route:null, approvals:[], submittedAt:null, justification:'', justTouched:false, messages:[], audit:[], contract:{ sent:false }, prev:null, callBooked:false, quoteNo:'R-' + (51000 + ORDER.length * 37 + Math.floor(Math.random() * 30)) };
+}
+function startQuote(at) {
+  const a = R.acct;
+  R.lines = a.lines.map(l => { const c = sku(l.sku), held = l.list * (1 - l.disc / 100), disc = round1((1 - held / c.list) * 100);
+    const line = { sku:l.sku, base:{ sku:l.sku, qty:l.qty, net:held, list:l.list, disc:l.disc, incentive:!!l.incentive } }; setQty(line, l.qty); setDisc(line, disc); return line; });
+  R.status = 'draft'; R.months = a.months; R.monthsIn = String(a.months); R.payment = a.payment; R.start = startDate(a);
+  log(seller(), 'Renewal quote started', `Pre-loaded from current contract: ${a.lines.length} products, ${eur(curACV(a))} a year`, 'In system', at);
+}
+
+/* ---------- Pricing ---------- */
+function calc(r = R) {
+  const rows = r.lines.map((l, i) => { const c = sku(l.sku), net = c.list * (1 - l.disc / 100); return { ...l, i, c, net, total: net * l.qty, ssp: c.list * l.qty, below: !l.discErr && net < c.floor }; });
+  const annual = rows.reduce((x, y) => x + y.total, 0), cur = curACV(r.acct);
+  const delta = cur ? (annual - cur) / cur * 100 : 0;
+  const maxDisc = rows.reduce((x, y) => Math.max(x, y.disc), 0);
+  const ds = rows.filter(x => !x.discErr && !x.qtyErr).map(x => x.disc), spread = ds.length > 1 ? Math.max(...ds) - Math.min(...ds) : 0;
+  const usageNeeded = rows.some(x => x.c.model === 'use' || x.c.model === 'subuse');
+  const sspT = rows.reduce((x, y) => x + y.ssp, 0);
+  const items = rows.map(x => ({ name:x.c.name, model:x.c.model, invoice:x.total, rev: sspT ? annual * x.ssp / sspT : 0 })); items.forEach(i => i.diff = i.invoice ? Math.abs(i.rev - i.invoice) / i.invoice : 0);
+  return { rows, annual, cur, delta, maxDisc, spread, usageNeeded, items, tcv: annual * r.months / 12 };
+}
+const floorDisc = c => Math.floor((1 - c.floor / c.list) * 100);
+
+/* ---------- Routing (renewal fast lane = same or better terms) ---------- */
+function route(r = R) {
+  const k = calc(r), by = { FA:[], CFO:[], BOARD:[] }, codes = { FA:[], CFO:[], BOARD:[] };
+  const add = (role, code, why) => { by[role].push(why); codes[role].push(code); };
+  const top = k.rows.reduce((x, y) => (!x || y.disc > x.disc ? y : x), null);
+  if (k.maxDisc > LIMITS.fastDisc) add('FA','disc', `Discount ${pct1(k.maxDisc)}% on ${top.c.name} (fast lane max ${LIMITS.fastDisc}%)`);
+  if (k.delta < -LIMITS.scopeDrop) add('FA','scope', `Yearly value down ${pct1(-k.delta)}% vs current contract (max ${LIMITS.scopeDrop}%)`);
+  if (k.annual >= LIMITS.fastValue && k.annual < LIMITS.boardValue) add('FA','value', `${eur(k.annual)} a year (fast lane max ${eur(LIMITS.fastValue)})`);
+  if (!r.monthsErr && !STD_LENGTHS.includes(r.months)) add('FA','length', `${r.months}-month term (standard is 12, 24 or 36)`);
+  if (k.rows.some(x => x.below)) add('CFO','floor', `${k.rows.filter(x => x.below).map(x => x.c.name).join(', ')} below the price floor`);
+  if (k.maxDisc > LIMITS.faDisc) add('CFO','disc', `Discount over ${LIMITS.faDisc}%`);
+  if (PAYMENTS.find(p => p.v === r.payment)?.nonstd) add('CFO','pay', 'Monthly in arrears payment terms');
+  if (k.spread >= LIMITS.spread) add('CFO','rev', 'Revenue split differs from invoice (ASC 606)');
+  if (k.annual >= LIMITS.boardValue) { add('BOARD','value', `${eur(k.annual)} a year (Board approves over ${eur(LIMITS.boardValue)})`); if (!by.FA.length) add('FA','chain','Required in the full chain'); if (!by.CFO.length) add('CFO','chain','Required in the full chain'); }
+  const roles = ['FA','CFO','BOARD'].filter(x => by[x].length);
+  return { type: !roles.length ? 'auto' : by.BOARD.length ? 'full' : 'targeted', roles, by, codes };
+}
+const routeSummary = r => r.type === 'auto' ? 'Approved instantly, no reviewer needed' : r.type === 'targeted' ? r.roles.map(x => ROLE_LABEL[x]).join(' + ') + (r.roles.length > 1 ? ', in parallel' : ' only') : 'First Approver → Market Unit CFO → Board';
+
+/* ---------- Readiness check ---------- */
+function issues(r = R) {
+  const k = calc(r), a = r.acct, out = [];
+  const add = (id, cat, t, d, fix, line) => out.push({ id, cat, t, d, fix, line });
+  r.lines.forEach((l, i) => { const n = sku(l.sku).name;
+    if (l.qtyErr) { const g = guessNum(l.qtyIn, true), v = g && g >= 1 ? g : (l.qtyLast || 1); add(`qerr:${i}`, 'required', `Quantity on line ${i + 1} isn’t valid`, `${l.qtyErr} (“${l.qtyIn}”).`, { l:`Use ${num(v)}`, f:() => { setQty(r.lines[i], v); return `Set ${n} quantity to ${num(v)}`; } }, i); }
+    if (l.discErr) { let g = guessNum(l.discIn, false); if (g > 100) g = g / 10 <= 100 ? g / 10 : null; const v = g ?? l.discLast ?? 0; add(`derr:${i}`, 'required', `Discount on line ${i + 1} isn’t valid`, `${l.discErr} (“${l.discIn}”).`, { l:`Use ${v}%`, f:() => { setDisc(r.lines[i], v); return `Set ${n} discount to ${v}%`; } }, i); } });
+  if (r.monthsErr) add('merr', 'required', 'Contract length isn’t valid', `${r.monthsErr}.`, { l:`Use ${a.months} months`, f:() => { setMonths(r, a.months); return `Set length to ${a.months} months`; } });
+  const retired = k.rows.filter(x => x.c.retired);
+  if (retired.length) add('retired', 'required', `${retired.length} product${retired.length > 1 ? 's are' : ' is'} retired`, `Here ${retired.length > 1 ? 'are the replacements' : 'is the replacement'}: ${retired.map(x => { const s2 = sku(x.c.successor); return `${x.c.name} → ${s2.name} (${eur(x.net)} → ${eur(s2.list * (1 - x.disc / 100))} per ${s2.unit})`; }).join('; ')}. Quantities and discounts carry over.`,
+    { l:`Replace ${retired.length > 1 ? 'both' : 'it'}`, f:() => { retired.forEach(x => { r.lines[x.i].sku = x.c.successor; }); return `Replaced ${retired.map(x => x.c.name).join(' and ')}`; } });
+  const lic = k.rows.filter(x => x.c.model === 'licence');
+  if (lic.length) add('convert', 'suggest', 'This customer could move to subscription',
+    `${lic.map(x => `${x.qty} ${x.c.name} licence${x.qty > 1 ? 's' : ''}`).join(', ')} on one-off licences. Switch to ${lic.map(x => sku(x.c.successor || 'ANA-PLUS').name).join(', ')}: usage-based, recognised as used.`,
+    { l:'Move to subscription', f:() => { lic.forEach(x => { r.lines[x.i].sku = x.c.successor || 'ANA-PLUS'; }); if (!r.usage) r.usage = 'actual'; return `Moved ${lic.map(x => x.c.name).join(', ')} to subscription`; } });
+  k.rows.forEach(x => { if (!x.base || x.discErr) return; const cur = x.c.list, up = (cur - x.base.list) / x.base.list * 100;
+    if (up > 0.5 && x.disc > x.base.disc + 0.05) add(`uplift:${x.sku}`, 'suggest', `List price up ${pct1(up)}% since last term`, `${x.c.name} (line ${x.i + 1}) is held at last term’s ${eur(x.base.net)}. The new price is ${eur(cur * (1 - x.base.disc / 100))}.`,
+      { l:'Apply new price', f:() => { setDisc(r.lines[x.i], x.base.disc); return `Applied the new list price to ${x.c.name}`; } }, x.i); });
+  k.rows.forEach(x => { if (x.discErr) return;
+    if (x.disc > LIMITS.maxDisc) add(`max:${x.sku}`, 'required', `Discount over ${LIMITS.maxDisc}%`, `${x.c.name} is at ${pct1(x.disc)}%. ${LIMITS.maxDisc}% is the most allowed.`, { l:`Use ${LIMITS.maxDisc}%`, f:() => { setDisc(r.lines[x.i], LIMITS.maxDisc); return `Capped ${x.c.name} at ${LIMITS.maxDisc}%`; } }, x.i);
+    else if (x.below) add(`floor:${x.sku}`, 'review', 'Priced below the floor', `${x.c.name} (line ${x.i + 1}): ${eur(x.net)} vs floor ${eur(x.c.floor)}. Market Unit CFO reviews.`, { l:`Use ${floorDisc(x.c)}%`, f:() => { setDisc(r.lines[x.i], floorDisc(x.c)); return `Raised ${x.c.name} to the price floor`; } }, x.i);
+    else if (x.disc > LIMITS.fastDisc) add(`disc:${x.sku}`, 'review', `Discount above the fast-lane ${LIMITS.fastDisc}%`, `${x.c.name} (line ${x.i + 1}) at ${pct1(x.disc)}%.${x.base && x.base.incentive ? ' Last term’s discount was a first-term incentive.' : ''} First Approver reviews.`, { l:`Use ${LIMITS.fastDisc}%`, f:() => { setDisc(r.lines[x.i], LIMITS.fastDisc); return `Set ${x.c.name} discount to ${LIMITS.fastDisc}%`; } }, x.i); });
+  if (k.delta < -LIMITS.scopeDrop) add('scope', 'review', `Yearly value down ${pct1(-k.delta)}%`, `${eur(k.cur)} → ${eur(k.annual)}. First Approver reviews reductions over ${LIMITS.scopeDrop}%.`, null);
+  if (a.sig.active < 75) k.rows.forEach(x => { if (x.c.unit !== 'user' || !x.base || x.qty < x.base.qty) return; const to = Math.max(5, Math.ceil(x.qty * a.sig.active / 100 / 5) * 5);
+    add(`size:${x.sku}`, 'suggest', 'Right-size to active users', `Only ${a.sig.active}% of ${num(x.qty)} ${x.c.name} users are active. Right-sizing to ${num(to)} lowers the customer’s bill and churn risk, but a reduction over ${LIMITS.scopeDrop}% goes to the First Approver.`,
+      { l:`Right-size to ${num(to)}`, f:() => { setQty(r.lines[x.i], to); return `Right-sized ${x.c.name} from ${num(x.qty)} to ${num(to)} users`; } }, x.i); });
+  if (PAYMENTS.find(p => p.v === r.payment)?.nonstd) add('pay', 'review', 'Non-standard payment terms', 'Monthly in arrears goes to the Market Unit CFO.', { l:'Use quarterly in advance', f:() => { r.payment = 'quarterly'; return 'Changed payment to quarterly in advance'; } });
+  if (!r.monthsErr && !STD_LENGTHS.includes(r.months)) add('length', 'review', 'Non-standard length', `${r.months} months. First Approver reviews.`, { l:'Use 12 months', f:() => { setMonths(r, 12); return 'Changed length to 12 months'; } });
+  const end1 = startDate(a);
+  if (!r.start) add('start', 'required', 'No start date', 'The renewal needs a start date.', { l:`Use ${nice(end1)}`, f:() => { r.start = end1; return `Set start to ${nice(end1)}`; } });
+  else if (r.start < end1) add('start', 'required', `Overlaps the current contract by ${dayDiff(end1, r.start)} days`, `The current contract runs until ${nice(acctEnd(a))}.`, { l:`Start ${nice(end1)}`, f:() => { r.start = end1; return `Set start to ${nice(end1)}`; } });
+  else if (r.start > end1) add('start', 'required', `Gap in cover of ${dayDiff(r.start, end1)} days`, `The current contract ends ${nice(acctEnd(a))}. The customer would have no service in between.`, { l:`Start ${nice(end1)}`, f:() => { r.start = end1; return `Set start to ${nice(end1)}`; } });
+  if (k.usageNeeded && !r.usage) add('usage', 'revenue', 'Expected usage needed', 'Usage-based revenue must be estimated for ASC 606 reporting.', { l:'Use last year’s actual', f:() => { r.usage = 'actual'; return 'Set expected usage to last year’s actual'; } });
+  if (k.spread >= LIMITS.spread) add('spread', 'revenue', 'Uneven discounts across products', `Discounts differ by ${pct1(k.spread)} points, so revenue is split by standalone price, not invoice (ASC 606). CFO reviews.`,
+    { l:'Even out discounts', f:() => { const w = k.rows.reduce((x, y) => x + y.disc * y.ssp, 0) / k.rows.reduce((x, y) => x + y.ssp, 0); const d = Math.round(w); r.lines.forEach(l => setDisc(l, d)); return `Set all discounts to ${d}%`; } });
+  if (!r.lines.length) add('empty', 'required', 'No products', 'Add at least one product.', null);
+  return out.map(x => ({ ...x, state: r.resolved[x.id] || 'open', block: x.cat === 'required' || (x.cat === 'revenue' && x.id === 'usage') }));
+}
+const blocking = list => list.filter(x => x.block);
+function readiness(list) {
+  let s = 100; list.forEach(x => { if (x.block) s -= 30; else if (x.state === 'open') s -= x.cat === 'suggest' ? 5 : 10; });
+  s = Math.max(0, s); return { s, label: blocking(list).length ? 'Not ready' : s >= 90 ? 'Ready' : 'Nearly ready', color: blocking(list).length ? 'var(--bad)' : s >= 90 ? 'var(--good)' : 'var(--warn)' };
+}
+function likelihoodOf(r) {
+  const list = issues(r), k = calc(r), risk = riskOf(r.acct);
+  let s = 95; const why = [];
+  const bl = blocking(list).length, rv = list.filter(x => x.cat === 'review' || (x.cat === 'revenue' && !x.block)).length;
+  if (bl) { s -= bl * 22; why.push(`${bl} required fix${bl > 1 ? 'es' : ''} open`); }
+  if (rv) { s -= rv * 8; why.push(`${rv} item${rv > 1 ? 's' : ''} an approver will check`); }
+  if (k.maxDisc > LIMITS.faDisc) s -= 8; else if (k.maxDisc > LIMITS.fastDisc) s -= 3;
+  if (risk.rag === 'red') { s -= 6; why.push('High churn risk on the account'); } else if (risk.rag === 'amber') s -= 2;
+  if (!bl && !rv) why.unshift('Same or better terms than the current contract');
+  return { s: Math.max(5, Math.min(98, Math.round(s))), why };
+}
+function bestGain(r) {
+  const base = likelihoodOf(r).s; let best = null;
+  issues(r).filter(x => x.fix && x.state !== 'kept' && x.id !== 'call').forEach(x => {
+    const c = JSON.parse(JSON.stringify(r)); c.acct = r.acct; const m = issues(c).find(y => y.id === x.id); if (!m) return; m.fix.f();
+    const v = likelihoodOf(c).s; if (v - base >= 3 && (!best || v > best.v)) best = { v, x };
+  });
+  return best;
+}
+
+/* ---------- Actions ---------- */
+function bookCall(r) { r.callBooked = true; r.acct.sig.contact = 0; withR(r, () => log(seller(), 'Call booked', `With ${r.acct.name}, tomorrow 10:00`)); UI.flash = `Call booked with ${r.acct.name} for tomorrow at 10:00.`; }
+function accept(id) { const x = issues().find(y => y.id === id); if (!x || !x.fix) return; const m = x.fix.f(); delete R.resolved[id]; if (m) { R.resolutions.push({ id, t:x.t, how:'accepted', detail:m, at:new Date() }); log(seller(), 'Accepted suggested fix', m); } }
+function keep(id) { const x = issues().find(y => y.id === id); if (!x) return; R.resolved[id] = 'kept'; R.resolutions.push({ id, t:x.t, how:'kept', detail:x.d, at:new Date() }); log(seller(), 'Kept as is', x.t); }
+function undoKeep(id) { delete R.resolved[id]; R.resolutions = R.resolutions.filter(y => !(y.id === id && y.how === 'kept')); log(seller(), 'Reopened item', id); }
+function draftJustification(r = R) {
+  const k = calc(r), rt = route(r), risk = riskOf(r.acct), a = r.acct;
+  const acc = r.resolutions.filter(x => x.how === 'accepted').map(x => x.detail);
+  const kept = r.resolutions.filter(x => x.how === 'kept').map(x => x.t.toLowerCase());
+  return [
+    `Renewal for ${a.name}; current contract ends ${nice(acctEnd(a))}.`,
+    `Yearly value ${eur(k.cur)} → ${eur(k.annual)} (${k.delta >= 0 ? '+' : ''}${pct1(k.delta)}%), ${r.months} months.`,
+    acc.length ? `Changes made: ${acc.join('; ')}.` : 'Same products and terms as the current contract.',
+    kept.length ? `Kept as is: ${kept.join('; ')}.` : '',
+    `Risk is ${risk.rag}.`,
+    rt.type === 'auto' ? 'Eligible for fast approval.' : `Asking ${rt.roles.map(x => ROLE_LABEL[x]).join(' and ')} to approve: ${rt.roles.flatMap(x => rt.by[x].filter(w => !w.startsWith('Required'))).map(w => w[0].toLowerCase() + w.slice(1)).join('; ')}.`
+  ].filter(Boolean).join(' ');
+}
+function submit(at) {
+  at = at || new Date(); const rt = route(); R.route = rt; R.status = 'submitted'; R.submittedAt = at;
+  if (!R.justTouched || !R.justification) R.justification = draftJustification();
+  log(seller(), 'Submitted', `${ROUTE_NAME[rt.type]}: ${routeSummary(rt)}`, 'In system', at);
+  if (rt.type === 'auto') { R.approvals = [{ role:'SYS', status:'approved', since:at, at, reason:'Same or better terms; all checks passed', channel:'In system', why:[] }]; R.status = 'approved'; log('System', 'Approved automatically (fast lane)', 'Same or better terms; all checks passed', 'In system', at); return; }
+  const prev = R.prev; R.prev = null; let first = true;
+  R.approvals = rt.roles.map(role => { const p = prev && prev.approvals.find(x => x.role === role && x.status === 'approved' && JSON.stringify(prev.codes[role] || []) === JSON.stringify(rt.codes[role]));
+    if (p) return { ...p, why:rt.by[role] };
+    const st = rt.type === 'full' && !first ? 'queued' : 'waiting'; if (rt.type === 'full') first = false; return { role, status:st, since: st === 'waiting' ? at : null, why:rt.by[role] }; });
+  if (prev) { const kept = R.approvals.filter(x => x.status === 'approved').map(x => ROLE_LABEL[x.role]); if (kept.length) log('System', 'Earlier approvals kept', kept.join(', '), 'In system', at); }
+  if (R.approvals.every(x => x.status === 'approved')) { R.status = 'approved'; log('System', 'Fully approved', 'All approvals in', 'In system', at); }
+}
+function approveCore(role, note, at) {
+  at = at || new Date(); const a = R.approvals.find(x => x.role === role); a.status = 'approved'; a.at = at; a.channel = 'In system'; a.reason = note || 'Approved.';
+  log(ROLE_LABEL[role], 'Approved', a.reason, 'In system', at);
+  if (R.route.type === 'full') { const n = R.approvals.find(x => x.status === 'queued'); if (n) { n.status = 'waiting'; n.since = at; } }
+  if (R.approvals.every(x => x.status === 'approved')) { R.status = 'approved'; log('System', 'Fully approved', 'All approvals in', 'In system', at); }
+}
+function rejectCore(role, text, at) {
+  at = at || new Date(); const a = R.approvals.find(x => x.role === role); a.status = 'rejected'; a.at = at; a.reason = text; R.status = 'rejected';
+  R.approvals.forEach(x => { if (x.status === 'waiting' || x.status === 'queued') x.status = 'stopped'; });
+  R.messages.push({ who:ROLE_LABEL[role], text:`Rejected: ${text}`, at }); log(ROLE_LABEL[role], 'Rejected', text, 'In system', at);
+}
+function askCore(role, text, at) { at = at || new Date(); const a = R.approvals.find(x => x.role === role); a.status = 'question'; a.at = at; a.question = text; R.messages.push({ who:ROLE_LABEL[role], text, at, q:true }); log(ROLE_LABEL[role], 'Asked a question', text, 'In system', at); }
+function answerCore(role, text, at) { at = at || new Date(); const a = R.approvals.find(x => x.role === role); a.status = 'waiting'; a.answered = true; a.since = at; R.messages.push({ who:seller(), text, at, me:true }); log(seller(), 'Answered question', text, 'In system', at); }
+function reopen() { R.prev = { approvals: JSON.parse(JSON.stringify(R.approvals)), codes: R.route.codes }; R.status = 'draft'; R.route = null; R.approvals = []; R.justTouched = false; log(seller(), 'Reopened to rework', 'Approvals already given stay if the change doesn’t affect them'); }
+
+/* ---------- Seed ---------- */
+function seedAll() {
+  RENEWALS = {}; ORDER = [];
+  ACCOUNTS.forEach(a => { RENEWALS[a.id] = blank(a); ORDER.push(a.id); });
+  const seed = (id, fn) => withR(RENEWALS[id], fn);
+  const acceptAll = (filter) => { for (let n = 0; n < 12; n++) { const x = issues().find(y => y.fix && filter(y) && y.state === 'open'); if (!x) break; const m = x.fix.f(); if (m) R.resolutions.push({ id:x.id, t:x.t, how:'accepted', detail:m, at:new Date() }); } };
+  seed('halvorsen', () => { startQuote(ago(2000)); acceptAll(x => x.id.startsWith('uplift') && x.id.includes('HCM')); R.resolved['floor:HCM-CORE'] = 'kept'; R.resolutions.push({ id:'floor:HCM-CORE', t:'Priced below the floor', how:'kept', detail:'Customer will not accept an increase above last term on 4,400 users.', at:ago(1900) }); R.resolved['pay'] = 'kept'; R.resolutions.push({ id:'pay', t:'Non-standard payment terms', how:'kept', detail:'Monthly in arrears is in the master agreement.', at:ago(1900) }); submit(ago(1500)); approveCore('FA', 'Discount within my 30% limit for a strategic account.', ago(1380)); });
+  seed('vandermeer', () => { startQuote(ago(5800)); submit(ago(5600)); approveCore('FA', 'Upsell history is strong; 20% is fine.', ago(5500)); R.contract.sent = true; log(seller(), 'Renewal contract sent for signature', `${eur(calc().tcv)} total`, 'In system', ago(5300)); });
+  seed('southcross', () => { startQuote(ago(3000)); submit(ago(2600)); approveCore('FA', 'Volume justifies the discount from my side.', ago(2500)); rejectCore('CFO', '35% puts HCM Core below the floor on 2,500 users. Rework the price before resubmitting.', ago(2100)); });
+  seed('aldermoor', () => { startQuote(ago(1700)); acceptAll(x => x.id.startsWith('uplift')); setQty(R.lines[0], 600); R.resolutions.push({ id:'manual', t:'Quantity change', how:'accepted', detail:'Reduced HCM Core from 800 to 600 users', at:ago(1650) }); submit(ago(1600)); askCore('FA', 'Why are we dropping 200 HCM users? Is part of the workforce moving to another provider?', ago(1400)); });
+  seed('norrvik', () => { startQuote(ago(6000)); acceptAll(x => x.id.startsWith('uplift')); submit(ago(5900)); approveCore('FA', 'Discounts within my limit.', ago(5700)); approveCore('CFO', 'Margin and revenue split fine.', ago(5400)); approveCore('BOARD', 'Strategic Nordics account; renew.', ago(5200)); });
+  seed('calloway', () => { startQuote(ago(260)); R.resolved['pay'] = 'kept'; R.resolutions.push({ id:'pay', t:'Non-standard payment terms', how:'kept', detail:'Customer’s procurement policy requires arrears billing.', at:ago(250) }); submit(ago(55)); });
+  seed('tidewater', () => { startQuote(ago(400)); });
+  seed('pemberton', () => { startQuote(ago(1300)); submit(ago(1100)); rejectCore('FA', '30% on a 12-month corporate renewal isn’t justified. Resubmit at 15% or with a longer term.', ago(800)); });
+}
+
+/* ---------- Worklist ---------- */
+function stageText(r) {
+  if (r.status === 'none') return 'Not started';
+  if (r.status === 'draft') { const list = issues(r), rd = readiness(list); return `Re-quote in progress · ${rd.s}% ready`; }
+  if (r.contract.sent) return 'Contract sent';
+  if (r.status === 'approved') return r.route.type === 'auto' ? 'Approved in the fast lane' : 'Approved';
+  if (r.status === 'rejected') { const x = r.approvals.find(a => a.status === 'rejected'); return `Rejected by ${ROLE_LABEL[x.role]}`; }
+  const q = r.approvals.find(a => a.status === 'question'); if (q) return `Question from ${ROLE_LABEL[q.role]}`;
+  return `With ${r.approvals.filter(a => a.status === 'waiting').map(a => ROLE_LABEL[a.role]).join(' + ')}`;
+}
+function statusKey(r) { if (r.status === 'none') return 'none'; if (r.status === 'draft') return 'draft'; if (r.contract.sent) return 'sent'; if (r.status === 'approved') return 'approved'; if (r.status === 'rejected') return 'rejected'; return r.approvals.some(a => a.status === 'question') ? 'question' : 'appr'; }
+const STATUS_OPTS = [{v:'',l:'All statuses'},{v:'none',l:'Not started'},{v:'draft',l:'Re-quote in progress'},{v:'appr',l:'With approvers'},{v:'question',l:'Question to answer'},{v:'rejected',l:'Rejected'},{v:'approved',l:'Approved, not sent'},{v:'sent',l:'Contract sent'}];
+function nextAction(r) {
+  const risk = riskOf(r.acct);
+  if (r.status === 'none') return { l:'Start re-quote now', act:'start', cls: r.acct.ends < 0 ? 'danger' : 'primary' };
+  if (r.status === 'draft') { const b = blocking(issues(r)).length; return { l: b ? `Continue re-quote · ${b} to fix` : 'Review and submit', act:'open', cls:'primary' }; }
+  if (r.status === 'rejected') return { l:'Rework and resubmit', act:'rework', cls:'danger' };
+  if (r.status === 'approved' && !r.contract.sent) return { l:'Send renewal contract', act:'contract', cls:'good' };
+  if (r.contract.sent) return { l:'Awaiting signature', act:'track', cls:'ghost' };
+  if (r.approvals.some(a => a.status === 'question')) return { l:'Answer question', act:'track', cls:'warnb' };
+  return { l:'Track approval', act:'track', cls:'' };
+}
+const needsMe = r => ['none','draft','rejected'].includes(r.status) || (r.status === 'approved' && !r.contract.sent) || r.approvals.some(a => a.status === 'question');
+function nudges(rows) {
+  const open = x => !x.r.contract.sent;
+  const coming = rows.filter(x => open(x) && x.r.status === 'none' && x.r.acct.ends >= 0 && x.r.acct.ends <= 60).sort((p, q) => p.r.acct.ends - q.r.acct.ends);
+  const risk = rows.filter(x => open(x) && x.r.acct.ends >= 0 && x.risk.rag !== 'green').sort((p, q) => q.pr - p.pr);
+  const passed = rows.filter(x => open(x) && x.r.acct.ends < 0).sort((p, q) => p.r.acct.ends - q.r.acct.ends);
+  const good = rows.filter(x => open(x) && x.risk.rag === 'green' && x.r.acct.ends > 30 && ['none','draft'].includes(x.r.status));
+  return [
+    { id:'passed', cls:'n-bad', ic:'i-stop', title:'Passed renewal', list:passed, text: passed.length ? `${passed.length} customer${passed.length > 1 ? 's are' : ' is'} out of contract. Renew now and backdate to avoid a gap in cover.` : 'No expired contracts.', filter:{ exp:'passed' }, act:x => nextAction(x.r), meta:x => expTxt(x.r.acct) },
+    { id:'risk', cls:'n-warn', ic:'i-warn', title:'At risk of not renewing', list:risk, text: risk.length ? `${eur(risk.reduce((p, x) => p + x.acv, 0))} ACV shows churn signals.` : 'No renewals show churn signals.', filter:{ risk:'atrisk' }, act:x => nextAction(x.r), meta:x => `${expTxt(x.r.acct)} · ${eur(x.acv)}` },
+    { id:'coming', cls:'n-info', ic:'i-route', title:'Coming up for renewal', list:coming, text: coming.length ? `${coming.length} renewal${coming.length > 1 ? 's' : ''} in the next 60 days ${coming.length > 1 ? 'haven’t' : 'hasn’t'} started.` : 'Everything due in the next 60 days has started.', filter:{ exp:'90', st:'none' }, act:x => nextAction(x.r), meta:x => `${expTxt(x.r.acct)} · ${eur(x.acv)}` },
+    { id:'good', cls:'n-good', ic:'i-tick', title:'Still good', list:good, text: good.length ? `${good.length} healthy renewal${good.length > 1 ? 's' : ''}. Renew early to lock in this year’s price rise.` : 'No healthy renewals waiting.', filter:{ risk:'green' }, act:x => ({ l: x.r.status === 'none' ? 'Renew early' : 'Continue', act: x.r.status === 'none' ? 'start' : 'open', cls:'good' }), meta:x => `${expTxt(x.r.acct)} · ${eur(x.acv)}` }
+  ].filter(n => !UI.dismissed?.[n.id]);
+}
+function flagOf(r, risk) {
+  if (r.contract.sent) return null;
+  if (r.acct.ends < 0) return { l:'Passed renewal', c:'bad' };
+  if (risk.rag !== 'green') return { l:'At risk', c:'warn' };
+  if (r.status === 'none' && r.acct.ends <= 60) return { l:'Coming up', c:'info' };
+  return { l:'Still good', c:'good' };
+}
+function viewHome() {
+  const rows = ORDER.filter(id => RENEWALS[id].acct.owner === ME).map(id => { const r = RENEWALS[id], risk = riskOf(r.acct), acv = curACV(r.acct); return { id, r, risk, acv, pr: risk.score / 100 * acv * (r.acct.ends < 0 ? 1.5 : 1) }; }).sort((x, y) => y.pr - x.pr);
+  rows.forEach((x, i) => x.rank = i + 1);
+  const F = UI.fx || (UI.fx = { exp:'', risk:'', st:'' }), t = UI.q.trim().toLowerCase();
+  const shown = rows.filter(x => (!F.exp || expKey(x.r.acct) === F.exp || (F.exp === '90' && expKey(x.r.acct) === '30'))
+    && (!F.risk || x.risk.rag === F.risk || (F.risk === 'atrisk' && x.risk.rag !== 'green'))
+    && (!F.st || statusKey(x.r) === F.st) && (!F.flag || (flagOf(x.r, x.risk) || {}).l === F.flag) && (!F.ad || signals(x.r.acct).ad.c === F.ad) && (!F.en || signals(x.r.acct).en.c === F.en) && (!t || x.r.acct.name.toLowerCase().includes(t)));
+  const active = F.exp || F.risk || F.st || F.flag || F.ad || F.en || t;
+  const pendAll = rows.filter(x => !x.r.contract.sent && x.risk.rag !== 'green' && needsMe(x.r)).sort((x, y) => (y.risk.rag === 'red') - (x.risk.rag === 'red') || y.pr - x.pr), pend = pendAll.slice(0, 1);
+  return `${landTabs()}
+    ${UI.flash ? `<div class="flash" role="status">${icon('i-tick')} ${esc(UI.flash)}</div>` : ''}
+    ${pend.length ? `<div class="grp">Most at risk, waiting on you</div><div class="alerts">${pend.map(x => { const na = nextAction(x.r), hot = x.risk.rag === 'red' || x.r.acct.ends < 0;
+      return `<div class="alert ${hot ? 'late' : ''}" role="alert"><div class="alert-ic">${icon(hot ? 'i-stop' : 'i-warn')}</div>
+        <div class="alert-body"><div class="alert-t">${RAG_L[x.risk.rag]}: ${esc(x.r.acct.name)}</div><div class="alert-d">${expTxt(x.r.acct)} · ${eur(x.acv)} ACV · ${esc(stageText(x.r))}</div><div class="alert-sig">${sigPills(x.r.acct)}</div></div>
+        ${na.act ? `<button class="btn ${na.cls === 'ghost' ? '' : 'primary'}" data-act="${na.act}" data-id="${x.id}">${esc(na.l)}</button>` : ''}</div>`; }).join('')}</div>${pendAll.length > 1 ? `<button class="linkbtn morerisk" data-nf='{"risk":"atrisk"}'>${pendAll.length - 1} more at risk in your list →</button>` : ''}` : ''}
+    <section class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2>My renewals</h2><span class="note">${shown.length} of ${rows.length} · sorted by risk × value</span></div>
+      <div class="tablewrap" style="margin-top:12px"><table class="where worklist"><thead><tr><th>#</th>
+        <th><div class="thf"><span>Account</span><input type="text" id="wSearch" value="${esc(UI.q)}" placeholder="Search" aria-label="Search account"></div></th>
+        <th><div class="thf"><span>Renewal</span><select id="fFlag" aria-label="Filter renewal">${opt([{v:'',l:'All'},{v:'Passed renewal',l:'Passed renewal'},{v:'At risk',l:'At risk'},{v:'Coming up',l:'Coming up'},{v:'Still good',l:'Still good'}], F.flag || '')}</select></div></th>
+        <th><div class="thf"><span>Expires</span><select id="fExp" aria-label="Filter expiry">${opt([{v:'',l:'Any'},{v:'passed',l:'Passed'},{v:'30',l:'≤ 30 days'},{v:'90',l:'≤ 90 days'},{v:'later',l:'> 90 days'}], F.exp)}</select></div></th>
+        <th style="text-align:right"><div class="thf"><span>ACV</span></div></th>
+        <th><div class="thf"><span>Risk</span><select id="fRisk" aria-label="Filter risk">${opt([{v:'',l:'Any'},{v:'atrisk',l:'High or medium'},{v:'red',l:'High'},{v:'amber',l:'Medium'},{v:'green',l:'Low'}], F.risk)}</select></div></th>
+        <th><div class="thf"><span>Adoption</span><select id="fAd" aria-label="Filter adoption">${opt([{v:'',l:'Any'},{v:'bad',l:'Dropping'},{v:'warn',l:'Slipping'},{v:'good',l:'Healthy'}], F.ad || '')}</select></div></th>
+        <th><div class="thf"><span>Engagement</span><select id="fEn" aria-label="Filter engagement">${opt([{v:'',l:'Any'},{v:'bad',l:'Disengaged'},{v:'warn',l:'Cooling'},{v:'good',l:'Engaged'}], F.en || '')}</select></div></th>
+        <th><div class="thf"><span>Status</span><select id="fSt" aria-label="Filter status">${opt(STATUS_OPTS.map(o => o.v ? o : { v:'', l:'All' }), F.st)}</select></div></th>
+        <th><div class="thf"><span>Next action</span>${active ? '<button class="linkbtn" id="fClear">Clear filters</button>' : ''}</div></th></tr></thead><tbody>
+      ${shown.map(x => { const na = nextAction(x.r), fl = flagOf(x.r, x.risk), sg = signals(x.r.acct); return `<tr class="rag-${x.risk.rag}">
+        <td class="rank">${x.rank}</td>
+        <td><b>${esc(x.r.acct.name)}</b><div class="note">${esc(x.r.acct.segment)} · ${esc(x.r.acct.region)}</div></td>
+        <td>${fl ? `<span class="pill ${fl.c === 'info' ? 'info' : fl.c}">${fl.l}</span>` : '<span class="note">Renewed</span>'}</td>
+        <td><b class="${x.r.acct.ends <= 30 ? 'soon' : ''}">${expTxt(x.r.acct)}</b><div class="note">${nice(acctEnd(x.r.acct))}</div></td>
+        <td class="num">${eur(x.acv)}</td>
+        <td><span class="pill ${RAG[x.risk.rag]}">${RAG_L[x.risk.rag]}</span></td>
+        <td><span class="pill ${sg.ad.c}">${sg.ad.l}</span><div class="sig">${esc(sg.ad.sub)}</div></td>
+        <td><span class="pill ${sg.en.c}">${sg.en.l}</span><div class="sig">${esc(sg.en.sub)}</div></td>
+        <td>${esc(stageText(x.r))}</td>
+        <td>${na.act ? `<button class="btn small ${na.cls}" data-act="${na.act}" data-id="${x.id}">${esc(na.l)}</button>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="10" class="empty">No renewals match. <button class="btn small" id="fClear2">Clear filters</button></td></tr>`}
+      </tbody></table></div></section>`;
+}
+function landTabs() {
+  if (UI.persona === 'approver') { const n = inboxFor(UI.role).length; return `<div class="seg landtabs" role="tablist" aria-label="Home"><button role="tab" class="${UI.aview === 'inbox' ? 'on' : ''}" aria-selected="${UI.aview === 'inbox'}" data-aview="inbox">Waiting for me${n ? ` (${n})` : ''}</button><button role="tab" class="${UI.aview === 'health' ? 'on' : ''}" aria-selected="${UI.aview === 'health'}" data-aview="health">Health</button></div>`; }
+  return `<div class="seg landtabs" role="tablist" aria-label="Home"><button role="tab" class="${UI.view === 'home' ? 'on' : ''}" aria-selected="${UI.view === 'home'}" data-view="home">My renewals</button><button role="tab" class="${UI.view === 'health' ? 'on' : ''}" aria-selected="${UI.view === 'health'}" data-view="health">Health</button></div>`;
+}
+
+/* ---------- Readiness check (quote) ---------- */
+function acctHeader(r, k) {
+  const risk = riskOf(r.acct);
+  return `<section class="card acct"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:16px">
+    <div><h2 style="font-size:1.2rem">${esc(r.acct.name)}</h2><div class="note">${esc(r.quoteNo)} · ${esc(r.acct.segment)} · ${esc(r.acct.region)} · renewal</div>
+      <div class="row" style="gap:8px;margin-top:8px;align-items:center"><span class="pill ${RAG[risk.rag]}">${RAG_L[risk.rag]}</span>${sigPills(r.acct)}</div></div>
+    <div class="dealbar"><div><div class="k">Expires</div><div class="v ${r.acct.ends <= 30 ? 'soon' : ''}">${expTxt(r.acct)} · ${nice(acctEnd(r.acct))}</div></div>
+      <div><div class="k">Current ACV</div><div class="v">${eur(k.cur)}</div></div>
+      <div><div class="k">Renewal ACV</div><div class="v">${eur(k.annual)} <span class="pill ${k.delta >= 0 ? 'good' : k.delta < -LIMITS.scopeDrop ? 'bad' : 'warn'}">${k.delta >= 0 ? '+' : ''}${pct1(k.delta)}%</span></div></div></div></div></section>`;
+}
+function issueHtml(x, locked) {
+  const tag = { required:'Required', review:'Approver will check', suggest:'Suggestion', revenue:'ASC 606' }[x.cat];
+  const lv = x.block ? 'block' : x.cat === 'suggest' ? 'tip' : 'warn';
+  return `<li class="check ${lv} ${x.id === 'convert' ? 'convert' : ''}">${icon(x.block ? 'i-stop' : x.id === 'convert' ? 'i-bolt' : x.cat === 'suggest' ? 'i-bolt' : 'i-warn')}<div style="flex:1">
+    <div class="t">${esc(x.t)}<span class="tag">${tag}</span></div><div class="d">${esc(x.d)}</div>
+    ${!locked && (x.fix || !x.block) ? `<div class="fix">${x.fix ? `<button class="btn small ${x.block ? 'primary' : 'good'}" data-accept="${esc(x.id)}">${icon('i-tick')} ${esc(x.fix.l)}</button>` : ''}${x.state === 'kept' ? '' : `<button class="btn small ghost" data-keep="${esc(x.id)}">${x.block ? 'Reject' : 'Keep as is'}</button>`}</div>` : ''}
+    ${x.block && x.state === 'kept' ? '<div class="d" style="color:var(--bad);margin-top:6px">Rejected. This must be resolved before you can submit.</div>' : ''}</div></li>`;
+}
+function assistantInner() {
+  const r = R, list = issues(r), locked = r.status !== 'draft', rd = readiness(list), lk = likelihoodOf(r), gain = locked ? null : bestGain(r), rt = route(r);
+  const bl = blocking(list), open = list.filter(x => x.state !== 'kept' || x.block);
+  const kept = list.filter(x => x.state === 'kept' && !x.block);
+  const conv = open.find(x => x.id === 'convert');
+  const grp = (title, arr) => arr.length ? `<div class="grp">${title}<span class="cnt">${arr.length}</span></div><ul class="checks">${arr.map(x => issueHtml(x, locked)).join('')}</ul>` : '';
+  const fastWhy = [...(bl.length ? [`${bl.length} required fix${bl.length > 1 ? 'es' : ''} still open`] : []), ...rt.roles.flatMap(x => rt.by[x].filter(w => !w.startsWith('Required')))];
+  const accepted = r.resolutions.filter(x => x.how === 'accepted');
+  return `<section class="card">
+      <div class="row" style="justify-content:space-between;align-items:baseline"><h2>${icon('i-bolt')} Readiness check</h2><span class="ready" style="color:${rd.color}">${rd.s}%</span></div>
+      <div class="meter" role="img" aria-label="Readiness ${rd.s}%"><div style="width:${rd.s}%;background:${rd.color}"></div></div>
+      <div class="note" style="color:${rd.color};font-weight:600">${rd.label}${accepted.length ? ` · ${accepted.length} fix${accepted.length > 1 ? 'es' : ''} accepted` : ''}</div>
+      <div class="fastlane ${rt.type === 'auto' && !bl.length ? 'yes' : 'no'}">${rt.type === 'auto' && !bl.length ? `${icon('i-bolt')}<div><b>Eligible for fast approval</b><div class="note">Same or better terms. Approved instantly on submit.</div></div>` : `${icon('i-route')}<div><b>Not eligible for fast approval because</b><ul>${fastWhy.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>`}</div>
+      <div class="likely" style="margin-top:12px"><span>Approval likelihood</span><span class="v" style="color:${lk.s >= 75 ? 'var(--good)' : lk.s >= 45 ? 'var(--warn)' : 'var(--bad)'}">${lk.s}%</span></div>
+      <ul class="factors">${lk.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>
+      ${gain ? `<div class="gain">Would rise to <b>${gain.v}%</b> if you ${esc(gain.x.fix.l.toLowerCase())}${gain.x.line !== undefined ? ` on line ${gain.x.line + 1}` : ''}. <button class="btn small" data-accept="${esc(gain.x.id)}">Do it</button></div>` : ''}
+    </section>
+    ${conv ? `<section class="card convertcard"><div class="row" style="gap:10px;align-items:flex-start">${icon('i-bolt')}<div style="flex:1"><b>${esc(conv.t)}</b><div class="note" style="color:var(--fg);margin-top:4px">${esc(conv.d)}</div>
+      ${locked ? '' : `<div class="fix" style="margin-top:8px"><button class="btn small primary" data-accept="convert">${esc(conv.fix.l)}</button>${conv.block ? '' : '<button class="btn small ghost" data-keep="convert">Not now</button>'}</div>`}</div></div></section>` : ''}
+    <section class="card">
+      ${grp('Required', open.filter(x => x.block && x.id !== 'convert'))}${grp('Approver will check', open.filter(x => !x.block && (x.cat === 'review' || x.cat === 'revenue')))}${grp('Suggestions', open.filter(x => !x.block && x.cat === 'suggest' && x.id !== 'convert'))}
+      ${!open.filter(x => x.id !== 'convert').length ? `<div class="note" style="color:var(--good);font-weight:600">${icon('i-tick')} No problems found</div>` : ''}
+      ${kept.length ? `<details class="passes" style="margin-top:12px"><summary>${kept.length} kept as is</summary><ul class="checks">${kept.map(x => `<li class="check pass">${icon('i-tick')}<div style="flex:1"><div class="t">${esc(x.t)}</div><div class="d">You chose to keep this. Approvers will see it.</div>${locked ? '' : `<div class="fix"><button class="btn small ghost" data-undo="${esc(x.id)}">Undo</button></div>`}</div></li>`).join('')}</ul></details>` : ''}
+    </section>
+    ${locked ? `<section class="card"><button class="btn block" data-view="track">See approval progress</button></section>` : `<section class="card"><h2>Submit</h2>
+      <div class="preview" style="margin-top:10px"><div class="k">Route</div><div class="v">${ROUTE_NAME[rt.type]}</div><div class="note" style="color:var(--fg)">${esc(routeSummary(rt))}</div></div>
+      <label class="field"><span>Note for approvers (drafted for you, edit as needed)</span><textarea id="just" rows="6">${esc(r.justTouched ? r.justification : draftJustification())}</textarea></label>
+      <div class="ferr" id="justErr"></div>
+      <div class="row" style="gap:8px;margin-top:6px"><button class="btn small ghost" id="redraft">Refresh draft</button></div>
+      <button class="btn primary block" id="submit" style="margin-top:10px" ${bl.length ? 'disabled' : ''}>${rt.type === 'auto' ? 'Submit for fast approval' : 'Submit for approval'}</button>
+      ${bl.length ? `<div class="blocked">Resolve ${bl.length} required item${bl.length > 1 ? 's' : ''} first</div>` : ''}</section>`}`;
+}
+function viewQuote() {
+  const r = R, k = calc(r), locked = r.status !== 'draft', dis = locked ? 'disabled' : '';
+  const rows = k.rows.map(x => { const b = x.base; const ch = [];
+    if (!b) ch.push('<span class="pill accent">New</span>'); else {
+      if (b.sku !== x.sku) ch.push(`<span class="pill accent">Replaced ${esc(sku(b.sku).name)}</span>`);
+      const dq = x.qty - b.qty; if (dq) ch.push(`<span class="pill ${dq < 0 ? 'warn' : 'good'}">${dq > 0 ? '+' : ''}${num(dq)} ${x.c.unit}s</span>`);
+      const dp = (x.net - b.net) / b.net * 100; if (Math.abs(dp) >= 0.5) ch.push(`<span class="pill ${dp < 0 ? 'warn' : 'good'}">${dp > 0 ? '+' : ''}${pct1(dp)}% price</span>`); }
+    const qh = { err:x.qtyErr }, dh = { err:x.discErr, warn: x.discErr ? '' : x.disc > LIMITS.maxDisc ? `Max ${LIMITS.maxDisc}%` : x.below ? 'Below floor' : x.disc > LIMITS.faDisc ? 'CFO review' : x.disc > LIMITS.fastDisc ? 'Approver review' : '' };
+    return `<tr><td class="lnum">${x.i + 1}</td><td><b>${esc(x.c.name)}</b>${x.c.retired ? ' <span class="pill bad">Retired</span>' : ''}<div class="ainote">${MODEL[x.c.model].l} · per ${x.c.unit}</div></td>
+      <td class="cur">${b ? `${num(b.qty)} × ${eur(b.net)}` : '—'}</td>
+      <td><input type="text" inputmode="numeric" class="${cls(qh)}" value="${esc(x.qtyIn)}" data-line="${x.i}" data-k="qty" data-fk="q${x.i}" aria-label="Quantity line ${x.i + 1}" ${dis}><div class="imsg" data-msg="q${x.i}">${msgHtml(qh.err)}</div></td>
+      <td><div class="pct"><input type="text" inputmode="decimal" class="${cls(dh)}" value="${esc(x.discIn)}" data-line="${x.i}" data-k="disc" data-fk="d${x.i}" aria-label="Discount line ${x.i + 1}" ${dis}></div><div class="imsg" data-msg="d${x.i}">${msgHtml(dh.err, dh.warn)}</div></td>
+      <td class="num">${eur(x.net)}<div class="ainote">floor ${eur(x.c.floor)}</div></td><td class="num">${eur(x.total)}</td><td>${ch.join(' ') || '<span class="note">No change</span>'}</td>
+      <td>${locked ? '' : `<button class="iconbtn" data-remove="${x.i}" aria-label="Remove line ${x.i + 1}">×</button>`}</td></tr>`; }).join('');
+  const sh = { err: !r.start ? 'Required' : '', warn: r.start && r.start !== startDate(r.acct) ? (r.start < startDate(r.acct) ? 'Overlaps current contract' : 'Leaves a gap') : '' };
+  const mh = { err:r.monthsErr, warn: !r.monthsErr && !STD_LENGTHS.includes(r.months) ? 'Non-standard' : '' };
+  return `${acctHeader(r, k)}<div class="layout"><div>
+    <section class="card"><h2>Products <span class="note" style="font-weight:400">· pre-loaded from the current contract</span></h2>
+      <div class="tablewrap" style="margin-top:10px"><table class="lines rq"><thead><tr><th>#</th><th>Product</th><th>Current</th><th>Qty</th><th>Discount</th><th style="text-align:right">Price</th><th style="text-align:right">Per year</th><th>Change</th><th></th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="9" class="empty">No products.</td></tr>'}</tbody></table></div>
+      ${locked ? '' : `<div class="row" style="margin-top:12px;gap:8px;align-items:center"><select id="addSku" aria-label="Product to add" style="max-width:280px"><option value="">Add a product…</option>${opt(CATALOGUE.filter(c => !c.retired), '', c => c.id, c => c.name)}</select><button class="btn small" id="addLine">Add</button></div>`}</section>
+    <section class="card"><h2>Terms</h2><div class="row" style="margin-top:10px">
+      <label class="field"><span>Length (months)</span><input type="text" inputmode="numeric" id="monthsIn" class="${cls(mh)}" value="${esc(r.monthsIn)}" ${dis}><div class="imsg" id="m-months">${msgHtml(mh.err, mh.warn)}</div></label>
+      <label class="field"><span>Payment</span><select id="payment" ${dis}>${opt(PAYMENTS, r.payment)}</select></label>
+      <label class="field"><span>Start</span><input type="date" id="start" class="${cls(sh)}" value="${esc(r.start)}" ${dis}><div class="imsg" id="m-start">${msgHtml(sh.err, sh.warn)}</div></label>
+      ${k.usageNeeded ? `<label class="field"><span>Expected usage</span><select id="usage" ${dis}>${opt(USAGE, r.usage)}</select></label>` : ''}</div></section>
+    ${k.items.length ? `<section class="card"><h2>Revenue <span class="pill accent" style="margin-left:6px">ASC 606</span></h2>
+      <div class="tablewrap" style="margin-top:10px"><table class="rev"><thead><tr><th>Product</th><th>Recognised</th><th class="num">Invoiced / yr</th><th class="num">Revenue / yr</th></tr></thead><tbody>${k.items.map(i => `<tr><td>${esc(i.name)}</td><td>${MODEL[i.model].rec}</td><td class="num">${eur(i.invoice)}</td><td class="num ${i.diff > 0.1 ? 'diff' : ''}">${eur(i.rev)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="note" style="margin:8px 0 0">Revenue split by list price (standalone price).</p></section>` : ''}
+  </div><aside class="assistant" id="assistant" aria-live="polite">${assistantInner()}</aside></div>`;
+}
+
+/* ---------- Tracking ---------- */
+function timelineHtml(r) {
+  const items = [{ dot:'done', t:'Submitted', d:`${seller()} · ${stamp(r.submittedAt)}` }];
+  let prevEnd = new Date(r.submittedAt);
+  r.approvals.forEach(a => {
+    const L = ROLE_LABEL[a.role];
+    if (a.role === 'SYS') { items.push({ dot:'done', t:'Fast lane', d:'Approved instantly: same or better terms' }); return; }
+    if (a.status === 'approved') { items.push({ dot:'done', t:`${L} approved`, d:`${stamp(a.at)} · took ${dur((new Date(a.at) - new Date(a.since)) / 3600000)}`, q:a.reason }); prevEnd = new Date(a.at); }
+    else if (a.status === 'rejected') items.push({ dot:'bad', t:`${L} rejected`, d:stamp(a.at), q:a.reason });
+    else if (a.status === 'question') items.push({ dot:'ask', t:`${L} asked a question`, d:`${stamp(a.at)} · waiting for your answer`, q:a.question });
+    else if (a.status === 'waiting') { const exp = new Date(new Date(a.since).getTime() + SLA[a.role] * 3600000), late = Date.now() > exp;
+      items.push({ dot:'now', t:`With ${L} now`, d:`For ${dur(sinceH(a.since))} · usually decides within ${dur(SLA[a.role])} · ${late ? `<b class="soon">overdue since ${stamp(exp)}</b>` : `expected by ${stamp(exp)}`}`, html:true }); prevEnd = exp; }
+    else if (a.status === 'queued') { const exp = new Date(prevEnd.getTime() + SLA[a.role] * 3600000); items.push({ dot:'', t:`${L} next`, d:`Usually within ${dur(SLA[a.role])} · expected by ${stamp(exp)}` }); prevEnd = exp; }
+    else if (a.status === 'stopped') items.push({ dot:'', t:`${L}`, d:'Not needed after rejection' });
+  });
+  items.push({ dot: r.contract.sent ? 'done' : r.status === 'approved' ? 'now' : '', t: r.contract.sent ? 'Contract sent' : 'Send renewal contract', d: r.contract.sent ? 'Awaiting signature' : r.status === 'approved' ? 'Ready now' : 'After approval' });
+  return `<ol class="timeline">${items.map(i => `<li class="${i.dot}"><span class="tdot" aria-hidden="true"></span><div><div class="tt">${esc(i.t)}</div><div class="td">${i.html ? i.d : esc(i.d)}</div>${i.q ? `<div class="tq">“${esc(i.q)}”</div>` : ''}</div></li>`).join('')}</ol>`;
+}
+function viewTrack() {
+  const r = R, k = calc(r); if (!r.route) return `${acctHeader(r, k)}<p class="empty">Not submitted yet.</p>`;
+  const q = r.approvals.find(a => a.status === 'question'), rej = r.approvals.find(a => a.status === 'rejected');
+  return `${acctHeader(r, k)}<div class="two">
+    <section class="card"><h2>Where it is</h2><div class="note" style="margin:4px 0 12px">${ROUTE_NAME[r.route.type]} · ${esc(routeSummary(r.route))}</div>${timelineHtml(r)}
+      ${rej ? `<div class="result bad"><b>Rejected:</b> ${esc(rej.reason)}<div style="margin-top:8px"><button class="btn small primary" id="rework">Rework and resubmit</button> <span class="note">Approvals already given stay if your change doesn’t affect them.</span></div></div>` : ''}
+      ${r.status === 'approved' && !r.contract.sent ? `<div class="result good">${icon('i-tick')} <b>Approved.</b> <button class="btn small good" data-view="contract" style="margin-left:8px">Prepare renewal contract</button></div>` : ''}
+      ${r.status === 'submitted' && !q ? '<p class="note" style="margin-top:12px">Demo: switch to <b>Approver</b> (top right) to decide.</p>' : ''}</section>
+    <section class="card"><h2>Questions and messages</h2>
+      <div class="thread" style="margin-top:12px">${r.messages.length ? r.messages.map(m => `<div class="msg ${m.me ? 'me' : ''} ${m.q ? 'qmsg' : ''}"><div class="who">${esc(m.who)} · ${stamp(m.at)}</div>${esc(m.text)}</div>`).join('') : '<p class="empty">No messages yet.</p>'}</div>
+      ${q ? `<label class="field"><span>Answer ${ROLE_LABEL[q.role]}</span><textarea id="answer" rows="3" placeholder="Your answer goes straight to the approver"></textarea></label><div class="ferr" id="ansErr"></div><div class="row" style="gap:8px"><button class="btn primary" id="sendAnswer" data-role="${q.role}">Send answer</button><button class="btn" id="rework">Edit quote instead</button></div>` : ''}
+      <h2 style="margin-top:18px">Note sent to approvers</h2><p class="note" style="color:var(--fg);margin-top:6px">${esc(r.justification)}</p></section></div>`;
+}
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function endOf(start, months) { const d = new Date(start + 'T00:00'); d.setMonth(d.getMonth() + months); d.setDate(d.getDate() - 1); return iso(d); }
+function prefill(r) {
+  const lc = lastContract(r.acct), k = calc(r), first = n => n.split(' ')[0];
+  const F = (v, src) => ({ v, src });
+  const sig = lc.sigLeft ? (lc.newSig ? { name:F(lc.newSig.name, 'crm'), title:F(lc.newSig.title, 'crm'), email:F(lc.newSig.email, 'crm') } : { name:F('', 'need'), title:F('', 'need'), email:F('', 'need') }) : { name:F(lc.sigName, 'last'), title:F(lc.sigTitle, 'last'), email:F(lc.sigEmail, 'last') };
+  const changes = r.resolutions.filter(x => x.how === 'accepted' && !/usage|discount|price floor|Capped|list price/i.test(x.detail)).map(x => x.detail);
+  const ct = {
+    legal:F(lc.legal, 'last'), address:F(lc.address, 'last'), billName:F(lc.billName, 'last'), billEmail:F(lc.billEmail, 'last'),
+    sigName:sig.name, sigTitle:sig.title, sigEmail:sig.email,
+    po:F(lc.po, lc.poRequired ? 'need' : 'last'),
+    start:F(r.start, 'quote'), end:F(endOf(r.start, r.months), 'quote'), payment:F(PAYMENTS.find(p => p.v === r.payment).l.replace(' (non-standard)',''), 'quote'),
+    autoRenew:F(lc.autoRenew, 'last'), special:F(lc.special, lc.special ? 'last' : 'none'),
+    subject:F(`Your ${r.acct.name} renewal with Nexlara`, 'agent'),
+    body:F('', 'agent'), lc
+  };
+  ct.body.v = `Hi ${first(lc.sigLeft ? (lc.newSig ? lc.newSig.name : 'there') : lc.sigName)},\n\nThank you for another year with Nexlara. Your renewal starts on ${nice(r.start)} for ${r.months} months at ${eur(k.annual)} a year${k.delta ? ` (${k.delta > 0 ? '+' : ''}${pct1(k.delta)}% on your current contract)` : ''}.${changes.length ? `\n\nWhat’s changing: ${changes.join('; ')}.` : '\n\nYour products and terms stay the same.'}\n\nThe contract is ready to sign in DocuSign. Let me know if you have any questions.\n\nBest regards,\nLars Brandt`;
+  return ct;
+}
+const SRC = { you:['Entered by you','src-you'], last:['From last contract','src-last'], quote:['From approved quote','src-quote'], crm:['From CRM','src-crm'], agent:['Drafted for you','src-agent'], need:['Needs you','src-need'], none:['Not used last time','src-none'] };
+function ctErrors(ct) {
+  const e = {};
+  if (!ct.legal.v.trim()) e.legal = 'Required';
+  if (!ct.address.v.trim()) e.address = 'Required';
+  if (!EMAIL_RE.test(ct.billEmail.v.trim())) e.billEmail = ct.billEmail.v.trim() ? 'Not a valid email' : 'Required';
+  if (!ct.sigName.v.trim()) e.sigName = 'Required';
+  if (!EMAIL_RE.test(ct.sigEmail.v.trim())) e.sigEmail = ct.sigEmail.v.trim() ? 'Not a valid email' : 'Required';
+  if (ct.lc.poRequired && !ct.po.v.trim()) e.po = 'This customer needs a new PO number each year';
+  return e;
+}
+function viewContract() {
+  const r = R, k = calc(r);
+  if (r.status !== 'approved') return `${acctHeader(r, k)}<p class="empty">The contract is available once the renewal is approved.</p>`;
+  if (r.contract.sent) return `${acctHeader(r, k)}<section class="card" style="max-width:820px"><h2>${icon('i-tick')} Renewal contract sent</h2>
+    <dl class="kv" style="margin-top:12px"><dt>Sent to</dt><dd>${esc(r.ct ? `${r.ct.sigName.v} (${r.ct.sigEmail.v})` : 'Customer signatory')}</dd><dt>Start</dt><dd>${nice(r.start)}</dd><dt>Per year</dt><dd>${eur(k.annual)}</dd><dt>Total</dt><dd>${eur(k.tcv)}</dd></dl>
+    <p class="note" style="margin-top:12px">Waiting for the customer to sign in DocuSign.</p></section>`;
+  const ct = r.ct || (r.ct = prefill(r)), e = UI.ctTried ? ctErrors(ct) : {};
+  const fieldKeys = ['legal','address','billName','billEmail','sigName','sigTitle','sigEmail','po','start','end','payment','autoRenew','special','subject','body'];
+  const filled = fieldKeys.filter(f => ct[f].src !== 'need' && ct[f].src !== 'none').length, needs = fieldKeys.filter(f => ct[f].src === 'need' && !String(ct[f].v).trim());
+  const chip = f => `<span class="src ${SRC[ct[f].src][1]}">${SRC[ct[f].src][0]}</span>`;
+  const inp = (f, label, type = 'text', extra = '') => `<label class="field ${extra}"><span>${label} ${chip(f)}</span><input type="text" ${type === 'email' ? 'inputmode="email" autocomplete="email"' : ''} data-ct="${f}" id="ct-${f}" class="${e[f] ? 'invalid' : ct[f].src === 'need' && !ct[f].v ? 'needs' : ''}" value="${esc(ct[f].v)}"><div class="imsg" id="ctm-${f}">${msgHtml(e[f])}</div></label>`;
+  const ro = (f, label) => `<div class="field"><span>${label} ${chip(f)}</span><div class="rofield">${esc(f === 'start' || f === 'end' ? nice(ct[f].v) : ct[f].v)}</div></div>`;
+  const needLabels = { sigName:'signatory', sigTitle:'signatory title', sigEmail:'signatory email', po:'PO number' };
+  const needTxt = [...new Set(needs.map(f => needLabels[f] || f))];
+  return `${acctHeader(r, k)}
+    <div class="agentbar">${icon('i-bolt')}<div><b>Prefilled ${filled} of ${fieldKeys.length} fields</b> from the last contract, the approved quote and CRM.${needTxt.length ? ` <span class="needtxt">${needTxt.length} need${needTxt.length === 1 ? 's' : ''} you: ${needTxt.join(', ')}.</span>` : ' Check and send.'}</div></div>
+    <div class="layout"><div>
+      <section class="card"><h2>Customer</h2><div class="row" style="margin-top:10px">${inp('legal','Legal entity','text','grow2')}${inp('address','Billing address','text','grow2')}</div>
+        <div class="row" style="margin-top:10px">${inp('billName','Billing contact')}${inp('billEmail','Billing email','email')}</div></section>
+      <section class="card"><h2>Signatory</h2>
+        ${ct.lc.sigLeft ? `<div class="result warn" style="margin:10px 0 0">${icon('i-warn')} <b>${esc(ct.lc.sigName)}</b> signed last time but has left the role.${ct.lc.newSig ? ` Prefilled with <b>${esc(ct.lc.newSig.name)}</b>, ${esc(ct.lc.newSig.title)}, from CRM. Please confirm.` : ' Add the new signatory.'}</div>` : ''}
+        <div class="row" style="margin-top:10px">${inp('sigName','Name')}${inp('sigTitle','Title')}${inp('sigEmail','Email','email')}</div></section>
+      <section class="card"><h2>Commercial</h2><div class="row" style="margin-top:10px">${ro('start','Start')}${ro('end','End')}${ro('payment','Payment')}
+        <div class="field"><span>Per year ${`<span class="src src-quote">From approved quote</span>`}</span><div class="rofield">${eur(k.annual)}</div></div></div>
+        <div class="row" style="margin-top:10px">${inp('po','PO number')}
+          <label class="field"><span>Auto-renewal ${chip('autoRenew')}</span><select data-ct="autoRenew" id="ct-autoRenew">${opt([{v:'no',l:'No'},{v:'yes',l:'Yes, for 12 months'}], ct.autoRenew.v)}</select></label></div>
+        ${ct.lc.poRequired ? `<p class="note" style="margin:6px 0 0">Last year’s PO was ${esc(ct.lc.lastPo)}. Ask the customer for the new one.</p>` : ''}
+        <label class="field" style="margin-top:10px"><span>Special terms ${chip('special')}</span><textarea data-ct="special" id="ct-special" rows="2" placeholder="None">${esc(ct.special.v)}</textarea></label></section>
+      <section class="card"><h2>Email to the customer</h2>
+        <label class="field" style="margin-top:10px"><span>Subject ${chip('subject')}</span><input type="text" data-ct="subject" id="ct-subject" value="${esc(ct.subject.v)}"></label>
+        <label class="field" style="margin-top:10px"><span>Message ${chip('body')}</span><textarea data-ct="body" id="ct-body" rows="9">${esc(ct.body.v)}</textarea></label></section>
+    </div>
+    <aside class="assistant"><section class="card"><h2>Send</h2>
+      <dl class="kv" style="margin-top:10px"><dt>To</dt><dd>${esc(ct.sigName.v || '—')}${ct.sigEmail.v ? `<div class="note">${esc(ct.sigEmail.v)}</div>` : ''}</dd><dt>Copy</dt><dd>${esc(ct.billEmail.v)}</dd><dt>Per year</dt><dd>${eur(k.annual)}</dd><dt>Total</dt><dd>${eur(k.tcv)}</dd><dt>Approval</dt><dd>${ROUTE_NAME[r.route.type]}</dd></dl>
+      <div class="ferr" id="ctErr">${Object.keys(e).length ? `Fix ${Object.keys(e).length} field${Object.keys(e).length > 1 ? 's' : ''} first.` : ''}</div>
+      <button class="btn primary block" id="sendContract" style="margin-top:8px">Send for signature (DocuSign)</button></section></aside></div>`;
+}
+function auditTable(r) {
+  const c = t => /Rejected/.test(t) ? 'bad' : /Approved|kept|Fully/.test(t) ? 'good' : /question|Question/.test(t) ? 'warn' : '';
+  return `<div class="tablewrap"><table class="audit"><thead><tr><th>Time</th><th>Who</th><th>What</th><th>Details</th></tr></thead><tbody>${r.audit.slice().reverse().map(a => `<tr><td class="time">${stamp(a.at)}</td><td>${esc(a.actor)}</td><td>${c(a.action) ? `<span class="pill ${c(a.action)}">${esc(a.action)}</span>` : esc(a.action)}</td><td>${esc(a.detail)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Nothing yet.</td></tr>'}</tbody></table></div>`;
+}
+function viewAudit() { return `${acctHeader(R, calc())}<section class="card"><h2>Audit log</h2><div style="margin-top:12px">${auditTable(R)}</div></section>`; }
+
+/* ---------- Approver ---------- */
+const inboxFor = role => ORDER.filter(id => RENEWALS[id].approvals.some(a => a.role === role && a.status === 'waiting'));
+const decidedBy = role => ORDER.filter(id => RENEWALS[id].approvals.some(a => a.role === role && ['approved','rejected','question'].includes(a.status)) || RENEWALS[id].audit.some(e => e.actor === ROLE_LABEL[role] && e.action === 'Asked a question'));
+function recommend(r, role) {
+  return withR(r, () => { const k = calc(), codes = (r.route && r.route.codes[role]) || [], risk = riskOf(r.acct), why = [];
+    if (k.delta >= 0) why.push(`Yearly value up ${pct1(k.delta)}% on the current contract`); else why.push(`Yearly value down ${pct1(-k.delta)}%`);
+    const acc = r.resolutions.filter(x => x.how === 'accepted').length, kept = r.resolutions.filter(x => x.how === 'kept').length;
+    why.push(`${acc} flag${acc === 1 ? '' : 's'} fixed by the AE, ${kept} kept with a reason`);
+    if (risk.rag !== 'green') why.push(`${RAG_L[risk.rag]} account. Losing the renewal costs ${eur(k.cur)} a year`);
+    let act = 'approve';
+    if (role === 'FA' && k.maxDisc > LIMITS.faDisc) act = 'ask';
+    if (role === 'CFO' && codes.includes('floor') && risk.rag === 'green') act = 'ask';
+    if (role === 'FA' && codes.includes('scope') && k.delta < -25) act = 'ask';
+    return { act, why, note: act === 'approve' ? `Approved: ${role === 'CFO' ? 'pricing and terms acceptable given retention risk' : 'within my limits for this renewal'}.` : '' }; });
+}
+function viewInbox() {
+  const role = UI.role, mine = inboxFor(role);
+  const alertRow = id => { const r = RENEWALS[id], a = r.approvals.find(x => x.role === role), rec = recommend(r, role), k = withR(r, () => calc()), late = sinceH(a.since) >= SLA[role];
+    return `<div class="alert ${late ? 'late' : ''}" role="alert"><div class="alert-ic">${icon(late ? 'i-stop' : 'i-warn')}</div>
+      <div class="alert-body"><div class="alert-t">${a.answered ? 'Your question was answered: ' : late ? 'Overdue: ' : 'Approval needed: '}${esc(r.acct.name)}</div>
+      <div class="alert-d">Renewal · ${eur(k.annual)} / yr (${k.delta >= 0 ? '+' : ''}${pct1(k.delta)}%) · ${r.acct.ends < 0 ? expTxt(r.acct).toLowerCase() : 'expires in ' + r.acct.ends + ' days'} · waiting ${dur(sinceH(a.since))} · suggests <b>${rec.act === 'approve' ? 'approve' : 'ask a question'}</b></div></div>
+      <button class="btn primary" data-review="${id}">Review</button></div>`; };
+  const F = UI.df;
+  const decided = decidedBy(role).map(id => { const r = RENEWALS[id], a = r.approvals.find(x => x.role === role) || {}; const asked = r.audit.filter(e => e.actor === ROLE_LABEL[role] && e.action === 'Asked a question').pop();
+    const kind = a.status === 'approved' ? 'approved' : a.status === 'rejected' ? 'rejected' : 'question'; return { id, r, a, kind, at: kind === 'question' ? (asked ? asked.at : a.at) : a.at, reason: kind === 'question' ? (a.question || (asked && asked.detail)) : a.reason }; }).sort((x, y) => new Date(y.at) - new Date(x.at));
+  const cnt = v => decided.filter(d => v === 'all' || d.kind === v).length;
+  const pill = { approved:`<span class="pill good">${icon('i-tick')}Approved</span>`, rejected:`<span class="pill bad">${icon('i-stop')}Rejected</span>`, question:'<span class="pill warn">Question asked</span>' };
+  return `${landTabs()}<div style="max-width:1200px">
+    ${mine.length ? `<div class="grp">Waiting for you<span class="cnt">${mine.length}</span></div><div class="alerts">${mine.map(alertRow).join('')}</div>` : `<div class="alert calm">${icon('i-tick')}<div class="alert-body"><div class="alert-t">Nothing waiting for ${ROLE_LABEL[role]}</div></div></div>`}
+    <section class="card" style="margin-top:20px"><div class="row" style="justify-content:space-between;align-items:center"><h2>Decided by you</h2>
+      <div class="seg" role="tablist" aria-label="Filter decisions">${[['all','All'],['approved','Approved'],['rejected','Rejected'],['question','Questions']].map(([v, l]) => `<button role="tab" class="${F === v ? 'on' : ''}" aria-selected="${F === v}" data-df="${v}">${l} (${cnt(v)})</button>`).join('')}</div></div>
+      <div class="tablewrap" style="margin-top:12px"><table class="audit decided"><thead><tr><th>Account</th><th>Decision</th><th>Reason</th><th style="text-align:right">Per year</th><th>When</th><th>Renewal now</th><th></th></tr></thead>
+      <tbody>${decided.filter(d => F === 'all' || d.kind === F).map(d => `<tr><td><b>${esc(d.r.acct.name)}</b><div class="note">${esc(d.r.quoteNo)}</div></td><td>${pill[d.kind]}</td><td class="reason">${esc(d.reason)}</td><td class="num">${eur(withR(d.r, () => calc().annual))}</td><td class="time">${stamp(d.at)}</td><td>${esc(stageText(d.r))}</td><td><button class="btn small" data-review="${d.id}">View</button></td></tr>`).join('') || '<tr><td colspan="7" class="empty">No decisions in this view.</td></tr>'}</tbody></table></div></section></div>`;
+}
+function viewReview() {
+  const id = UI.reviewKey, r = RENEWALS[id]; if (!r) return '<p class="empty">Choose a renewal from your list.</p>';
+  const role = UI.role, a = r.approvals.find(x => x.role === role), mineNow = a && a.status === 'waiting', rec = recommend(r, role);
+  return withR(r, () => {
+    const k = calc(), risk = riskOf(r.acct);
+    const prodRows = [];
+    const used = new Set();
+    k.rows.forEach(x => { const old = x.base ? { sku:x.base.sku, qty:x.base.qty } : null; if (old) used.add(old.sku);
+      const oldTxt = old ? `${num(old.qty)} × ${eur(x.base.net)}` : '—', newTxt = `${num(x.qty)} × ${eur(x.net)}`;
+      const ch = []; if (!old) ch.push('Added'); else { if (old.sku !== x.sku) ch.push(`Replaced ${sku(old.sku).name}`); if (x.qty !== old.qty) ch.push(`${x.qty > old.qty ? '+' : ''}${num(x.qty - old.qty)} ${x.c.unit}s`); const dp = (x.net - x.base.net) / x.base.net * 100; if (Math.abs(dp) >= 0.5) ch.push(`${dp > 0 ? '+' : ''}${pct1(dp)}% price`); }
+      prodRows.push(`<tr><td>${esc(x.c.name)}</td><td class="cur">${oldTxt}</td><td>${newTxt}</td><td class="num ${x.below ? 'flag' : ''}">${pct1(x.disc)}%${x.below ? ' · below floor' : ''}</td><td>${ch.length ? esc(ch.join(', ')) : '<span class="note">No change</span>'}</td></tr>`); });
+    r.acct.lines.forEach((l, i) => { if (!used.has(l.sku)) prodRows.push(`<tr><td>${esc(sku(l.sku).name)}</td><td class="cur">${num(l.qty)} × ${eur(l.list * (1 - l.disc / 100))}</td><td>—</td><td></td><td>Removed</td></tr>`); });
+    const terms = [['Length', `${r.acct.months} months`, `${r.months} months`], ['Payment', PAYMENTS.find(p => p.v === r.acct.payment).l.replace(' (non-standard)',''), PAYMENTS.find(p => p.v === r.payment).l.replace(' (non-standard)','')], ['Start', '—', nice(r.start)]];
+    const resolved = r.resolutions;
+    return `<div class="onepage">
+      <section class="card"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:16px">
+        <div><h2 style="font-size:1.25rem">${esc(r.acct.name)} · renewal</h2><div class="note">${esc(r.quoteNo)} · ${esc(r.acct.segment)} · ${esc(r.acct.region)} · ${r.acct.ends < 0 ? expTxt(r.acct).toLowerCase() : 'expires in ' + r.acct.ends + ' days'}</div>
+          <div class="row" style="gap:8px;margin-top:8px;align-items:center"><span class="pill ${RAG[risk.rag]}">${RAG_L[risk.rag]}</span>${sigPills(r.acct)}</div></div>
+        <div class="dealbar"><div><div class="k">Current ACV</div><div class="v">${eur(k.cur)}</div></div><div><div class="k">Renewal ACV</div><div class="v">${eur(k.annual)} <span class="pill ${k.delta >= 0 ? 'good' : 'warn'}">${k.delta >= 0 ? '+' : ''}${pct1(k.delta)}%</span></div></div><div><div class="k">Route</div><div class="v">${ROUTE_NAME[r.route.type]}</div></div></div></div>
+        <div class="why-you"><b>Why you’re reviewing:</b> ${esc((a ? a.why : []).filter(w => !w.startsWith('Required')).join('; ') || 'Part of the full approval chain')}</div></section>
+      <div class="layout"><div>
+        <section class="card"><h2>What changed vs the current contract</h2>
+          <div class="tablewrap" style="margin-top:10px"><table class="lines" style="min-width:620px"><thead><tr><th>Product</th><th>Current</th><th>Renewal</th><th style="text-align:right">Discount</th><th>Change</th></tr></thead><tbody>${prodRows.join('')}</tbody></table></div>
+          <div class="tablewrap" style="margin-top:12px"><table class="lines" style="min-width:520px"><thead><tr><th>Terms</th><th>Current</th><th>Renewal</th></tr></thead><tbody>${terms.map(t => `<tr><td>${t[0]}</td><td class="cur">${esc(t[1])}</td><td ${t[1] !== t[2] && t[1] !== '—' ? 'class="flag"' : ''}>${esc(t[2])}</td></tr>`).join('')}</tbody></table></div></section>
+        <section class="card"><h2>Flags and how they were resolved</h2>
+          <ul class="resolved">${resolved.length ? resolved.map(x => `<li class="${x.how}">${icon(x.how === 'accepted' ? 'i-tick' : 'i-warn')}<div><div class="t">${esc(x.t)}</div><div class="d">${x.how === 'accepted' ? `Fixed by the AE: ${esc(x.detail)}` : `Kept as is by the AE: ${esc(x.detail)}`}</div></div></li>`).join('') : '<li class="accepted">' + icon('i-tick') + '<div><div class="t">No flags raised</div></div></li>'}</ul></section>
+        <section class="card"><h2>Note from the AE</h2><p style="margin:8px 0 0">${esc(r.justification)}</p></section>
+        <section class="card"><h2>Audit log</h2><div style="margin-top:10px">${auditTable(r)}</div></section>
+      </div>
+      <aside class="assistant"><section class="card"><h2>${icon('i-bolt')} Recommendation</h2>
+          <div style="margin-top:10px"><span class="pill ${rec.act === 'approve' ? 'good' : 'warn'}">${rec.act === 'approve' ? 'Approve' : 'Ask a question first'}</span></div>
+          <ul class="factors" style="color:var(--fg);margin-top:10px">${rec.why.map(w => `<li>• ${esc(w)}</li>`).join('')}</ul></section>
+        <section class="card"><h2>Questions</h2>
+          <div class="thread" style="margin-top:10px">${r.messages.length ? r.messages.map(m => `<div class="msg ${m.me ? '' : 'me'} ${m.q ? 'qmsg' : ''}"><div class="who">${esc(m.who)} · ${stamp(m.at)}</div>${esc(m.text)}</div>`).join('') : '<p class="empty">No questions yet.</p>'}</div>
+          ${mineNow ? `<textarea id="askText" rows="2" aria-label="Your question" placeholder="Ask the AE something"></textarea><div class="ferr" id="askErr"></div><button class="btn block" id="doAsk">${icon('i-route')} Ask a question</button>` : ''}</section>
+        <section class="card">${mineNow ? `<h2>Your decision</h2>
+          <label class="field" style="margin-top:10px"><span>Note (optional for approval)</span><textarea id="decNote" rows="2">${esc(rec.note)}</textarea></label>
+          <button class="btn primary block" id="doApprove" style="margin-top:8px">Approve</button>
+          <label class="field" style="margin-top:14px"><span>Reason for rejecting (required)</span><textarea id="rejText" rows="2" placeholder="What would need to change?"></textarea></label><div class="ferr" id="rejErr"></div>
+          <button class="btn danger block" id="doReject">Reject</button>`
+          : `<h2>Status</h2><p style="margin:8px 0 0">${a ? (a.status === 'approved' ? `${icon('i-tick')} You approved ${stamp(a.at)}.<br><span class="note">${esc(a.reason)}</span>` : a.status === 'rejected' ? `${icon('i-stop')} You rejected ${stamp(a.at)}.<br><span class="note">${esc(a.reason)}</span>` : a.status === 'question' ? 'Waiting for the AE to answer your question.' : a.status === 'stopped' ? 'Rejected by another approver. No action needed.' : 'Comes to you after earlier approvers.') : 'You aren’t on this route.'}</p>`}</section>
+      </aside></div></div>`;
+  });
+}
+
+/* ---------- Health ---------- */
+const BRIEF = { cycle:{ base:9.2, target:4.0 }, firstPass:{ base:54, target:80 }, resub:{ base:1.8, target:0.5 }, auto:{ base:12, target:35 }, bypass:{ base:3.4, target:1 }, churn:{ base:4.1, target:1.5 } };
+function kpi({ label, value, shown, base, target, lower, unit = '', note, scale }) {
+  let st = ''; if (target !== undefined) st = base == null ? ((lower ? value <= target : value >= target) ? 'good' : 'bad') : lower ? (value <= target ? 'good' : value < base ? 'mid' : 'bad') : (value >= target ? 'good' : value > base ? 'mid' : 'bad');
+  const stText = { good:'On target', mid:'Better than today', bad:'Not yet better' }[st] || '';
+  const max = scale || Math.max(value, base || 0, target || 0) * 1.15 || 1, p = v => Math.max(0, Math.min(100, v / max * 100));
+  return `<div class="kpi ${st}"><div class="kpi-top"><span class="k">${esc(label)}</span>${stText ? `<span class="pill ${st === 'good' ? 'good' : st === 'mid' ? 'warn' : 'bad'}">${stText}</span>` : ''}</div><div class="v">${shown ?? value}</div>
+    ${target !== undefined ? `<div class="track" aria-hidden="true"><span class="fill" style="width:${p(value)}%"></span>${base != null ? `<span class="mark base" style="left:${p(base)}%"></span>` : ''}<span class="mark tgt" style="left:${p(target)}%"></span></div><div class="cmp">${base != null ? `<span><i class="sw base"></i>Today ${base}${unit}</span>` : ''}<span><i class="sw tgt"></i>Target ${target}${unit}</span></div>` : ''}
+    ${note ? `<div class="note" style="margin-top:6px">${esc(note)}</div>` : ''}</div>`;
+}
+function viewHealth() {
+  const all = ORDER.map(id => RENEWALS[id]).filter(r => UI.persona !== 'ae' || r.acct.owner === ME), subm = all.filter(r => r.route);
+  if (UI.persona === 'ae') {
+    const due90 = all.filter(r => r.acct.ends <= 90), atRisk = all.filter(r => riskOf(r.acct).rag !== 'green' && !r.contract.sent);
+    const decided = subm.filter(r => r.status === 'approved' || r.status === 'rejected' || r.audit.some(e => /question|Rejected/.test(e.action)));
+    const fp = decided.length ? decided.filter(r => r.status === 'approved' && !r.audit.some(e => /question|Rejected|Reopened/.test(e.action))).length / decided.length * 100 : 0;
+    const cyc = subm.filter(r => r.status === 'approved').map(r => { const e = r.audit.find(x => /Fully approved|Approved automatically/.test(x.action)); return e ? (new Date(e.at) - new Date(r.submittedAt)) / 3600000 : null; }).filter(x => x !== null);
+    const cycH = cyc.length ? cyc.reduce((a, b) => a + b, 0) / cyc.length : 0;
+    const fast = subm.length ? subm.filter(r => r.route.type === 'auto').length / subm.length * 100 : 0;
+    const fixes = all.reduce((a, r) => a + r.resolutions.filter(x => x.how === 'accepted').length, 0);
+    const notStarted = all.filter(r => r.status === 'none' && r.acct.ends <= 60);
+    return `${landTabs()}<p class="note" style="margin:0 0 12px">${seller()} · ${all.length} renewals, compared with the brief’s figures where it has them.</p><div class="kpis">
+      ${kpi({ label:'Renewal ACV due in 90 days', value:due90.length, shown:eur(due90.reduce((a, r) => a + curACV(r.acct), 0)), note:`${due90.length} renewals` })}
+      ${kpi({ label:'ACV at risk', value:atRisk.length, shown:eur(atRisk.reduce((a, r) => a + curACV(r.acct), 0)), note:`${atRisk.length} medium or high risk renewals not yet closed` })}
+      ${kpi({ label:'Due in 60 days, not started', value:notStarted.length, shown:String(notStarted.length), note:'Start these first' })}
+      ${kpi({ label:'Renewals in the fast lane', value:Math.round(fast), shown:`${Math.round(fast)}%`, base:BRIEF.auto.base, target:BRIEF.auto.target, unit:'%', scale:100, note:'Approved instantly, no reviewer' })}
+      ${kpi({ label:'Approved first time', value:Math.round(fp), shown:`${Math.round(fp)}%`, base:BRIEF.firstPass.base, target:BRIEF.firstPass.target, unit:'%', scale:100, note:`${decided.length} renewals with a decision` })}
+      ${kpi({ label:'Submit to approval', value:cycH / 24, shown:dur(cycH), base:BRIEF.cycle.base, target:BRIEF.cycle.target, lower:true, unit:' days', note:`Average over ${cyc.length} approved renewals` })}
+      ${kpi({ label:'Fixes accepted before submitting', value:fixes, shown:String(fixes), note:'From the readiness check' })}
+    </div>`;
+  }
+  const role = UI.role, mine = all.map(r => ({ r, a:r.approvals.find(x => x.role === role) })).filter(x => x.a);
+  const waiting = mine.filter(x => x.a.status === 'waiting'), overdue = waiting.filter(x => sinceH(x.a.since) >= SLA[role]);
+  const decided = mine.filter(x => ['approved','rejected'].includes(x.a.status));
+  const times = decided.map(x => (new Date(x.a.at) - new Date(x.a.since)) / 3600000).filter(h => h >= 0), avg = times.length ? times.reduce((a, b) => a + b, 0) / times.length : 0;
+  const held = waiting.reduce((a, x) => a + withR(x.r, () => calc().annual), 0);
+  const c = s => decided.filter(x => x.a.status === s).length, qs = all.filter(r => r.audit.some(e => e.actor === ROLE_LABEL[role] && e.action === 'Asked a question')).length, tot = (decided.length + qs) || 1;
+  const fast = subm.length ? subm.filter(r => r.route.type === 'auto').length / subm.length * 100 : 0;
+  return `${landTabs()}<p class="note" style="margin:0 0 12px">${ROLE_LABEL[role]} · ${mine.length} renewals on your route.</p><div class="kpis">
+    ${kpi({ label:'Waiting for you', value:waiting.length, shown:`${waiting.length}${overdue.length ? ` <span class="pill bad" style="font-size:.75rem;vertical-align:middle">${overdue.length} overdue</span>` : ''}`, note:`Overdue after ${dur(SLA[role])}` })}
+    ${kpi({ label:'Renewal ACV waiting on you', value:held, shown:eur(held) })}
+    ${kpi({ label:'Your average decision time', value:avg, shown:dur(avg), base:null, target:SLA[role], lower:true, unit:' h', note:`Your expected time is ${dur(SLA[role])}` })}
+    <div class="kpi"><div class="kpi-top"><span class="k">Your decisions</span></div><div class="v">${decided.length + qs}</div>
+      <div class="stack"><span class="good" style="width:${c('approved') / tot * 100}%"></span><span class="warn" style="width:${qs / tot * 100}%"></span><span class="bad" style="width:${c('rejected') / tot * 100}%"></span></div>
+      <div class="cmp"><span><i class="sw good"></i>Approved ${c('approved')}</span><span><i class="sw warn"></i>Questions ${qs}</span><span><i class="sw bad"></i>Rejected ${c('rejected')}</span></div></div>
+    ${kpi({ label:'Renewals approved in the fast lane', value:Math.round(fast), shown:`${Math.round(fast)}%`, base:BRIEF.auto.base, target:BRIEF.auto.target, unit:'%', scale:100, note:'Never reached an approver' })}
+    ${kpi({ label:'Questions asked in the app', value:qs, shown:String(qs), note:'Instead of email or Teams, so answers are on record' })}
+  </div>`;
+}
+
+/* ---------- Shell ---------- */
+function renderHeader() {
+  const ae = UI.persona === 'ae';
+  document.querySelector('.brand span').textContent = ae ? 'Renewals' : 'Approvals';
+  const counts = { FA:inboxFor('FA').length, CFO:inboxFor('CFO').length, BOARD:inboxFor('BOARD').length };
+  document.getElementById('personaBox').innerHTML = `${ae ? '' : `<select id="roleSel" aria-label="Approver role" style="width:auto">${['FA','CFO','BOARD'].map(x => `<option value="${x}" ${UI.role === x ? 'selected' : ''}>${ROLE_LABEL[x]}${counts[x] ? ` (${counts[x]})` : ''}</option>`).join('')}</select>`}
+    <div class="seg" role="group" aria-label="View as"><button class="${ae ? 'on' : ''}" data-persona="ae" aria-pressed="${ae}">AE</button><button class="${ae ? '' : 'on'}" data-persona="approver" aria-pressed="${!ae}">Approver</button></div>`;
+}
+function renderSteps() {
+  const nav = document.getElementById('steps');
+  if (UI.persona === 'approver') {
+    nav.hidden = UI.aview !== 'review'; if (nav.hidden) { nav.innerHTML = ''; return; }
+    const n = inboxFor(UI.role).length, rv = UI.reviewKey && RENEWALS[UI.reviewKey];
+    nav.innerHTML = `<button class="backbtn" data-aview="inbox"><span aria-hidden="true">←</span>Waiting for me</button>`; return;
+    nav.innerHTML = `<button class="stepbtn ${UI.aview === 'inbox' ? 'on' : ''}" data-aview="inbox"><span class="n">${n}</span>Waiting for me</button>${rv ? `<button class="stepbtn ${UI.aview === 'review' ? 'on' : ''}" data-aview="review"><span class="n">${icon('i-route')}</span>${esc(rv.acct.name.split(' ')[0])}</button>` : ''}<span class="navsep"></span><button class="stepbtn global ${UI.aview === 'health' ? 'on' : ''}" data-aview="health"><span class="n">${icon('i-bolt')}</span>Health</button>`;
+    return;
+  }
+  nav.hidden = UI.view === 'home' || UI.view === 'health'; if (nav.hidden) { nav.innerHTML = ''; return; }
+  const sub = R.status !== 'draft' && R.status !== 'none', ok = R.status === 'approved';
+  const items = [{ v:'quote', n:1, l:'Re-quote', done:sub }, { v:'track', n:2, l:'Approval', done:ok, dis:!sub }, { v:'contract', n:3, l:'Contract', done:R.contract.sent, dis:!ok }, { v:'audit', n:'≡', l:'Audit log' }];
+  nav.innerHTML = `<button class="backbtn" data-view="home"><span aria-hidden="true">←</span>My renewals</button><span class="stepdiv" aria-hidden="true"></span>` + items.map(it => { const on = UI.view === it.v, done = it.done && !on; return `<button class="stepbtn ${on ? 'on' : ''} ${done ? 'done' : ''}" data-view="${it.v}" ${it.dis ? 'disabled' : ''}><span class="n">${done ? '✓' : it.n}</span>${it.l}</button>`; }).join('');
+}
+function render() {
+  const ae = document.activeElement, fk = ae && (ae.dataset?.fk || ae.id), sel = ae && typeof ae.selectionStart === 'number' ? ae.selectionStart : null;
+  renderHeader(); renderSteps();
+  const app = document.getElementById('app');
+  if (UI.persona === 'approver') app.innerHTML = UI.aview === 'health' ? viewHealth() : UI.aview === 'review' ? viewReview() : viewInbox();
+  else app.innerHTML = UI.view === 'health' ? viewHealth() : UI.view === 'home' ? viewHome() : UI.view === 'quote' ? viewQuote() : UI.view === 'track' ? viewTrack() : UI.view === 'contract' ? viewContract() : viewAudit();
+  UI.flash = '';
+  if (fk) { const el = document.querySelector(`[data-fk="${fk}"]`) || document.getElementById(fk); if (el) { el.focus({ preventScroll:true }); if (sel !== null && el.setSelectionRange && el.type === 'text') try { el.setSelectionRange(sel, sel); } catch (_) {} } }
+}
+const later = () => setTimeout(render, 0);
+const top0 = () => window.scrollTo({ top:0 });
+function openR(id, view) { ACTIVE = id; R = RENEWALS[id]; UI.view = view; }
+function liveAssist() { const a = document.getElementById('assistant'); if (a) a.innerHTML = assistantInner(); }
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.persona) { UI.persona = t.dataset.persona; if (UI.persona === 'approver') { if (!inboxFor(UI.role).length) { const x = ['FA','CFO','BOARD'].find(y => inboxFor(y).length); if (x) UI.role = x; } UI.aview = 'inbox'; } render(); return top0(); }
+  if (t.dataset.aview) { UI.aview = t.dataset.aview; render(); return top0(); }
+  if (t.dataset.review) { UI.reviewKey = t.dataset.review; UI.aview = 'review'; render(); return top0(); }
+  if (t.dataset.df) { UI.df = t.dataset.df; return render(); }
+  if (t.dataset.dismiss) { UI.dismissed = UI.dismissed || {}; UI.dismissed[t.dataset.dismiss] = true; return render(); }
+  if (t.dataset.nf) { UI.fx = Object.assign({ exp:'', risk:'', st:'' }, JSON.parse(t.dataset.nf)); UI.q = ''; render(); return document.querySelector('.worklist')?.scrollIntoView({ behavior:'smooth', block:'start' }); }
+  if (t.dataset.view) { UI.view = t.dataset.view; render(); return top0(); }
+  if (t.dataset.act) { const id = t.dataset.id, r = RENEWALS[id];
+    if (t.dataset.act === 'call') { bookCall(r); return render(); }
+    if (t.dataset.act === 'start') { openR(id, 'quote'); startQuote(); render(); return top0(); }
+    if (t.dataset.act === 'rework') { openR(id, 'quote'); reopen(); render(); return top0(); }
+    openR(id, t.dataset.act === 'open' ? 'quote' : t.dataset.act === 'contract' ? 'contract' : 'track'); render(); return top0(); }
+  if (t.dataset.accept) { accept(t.dataset.accept); return render(); }
+  if (t.dataset.keep) { keep(t.dataset.keep); return render(); }
+  if (t.dataset.undo) { undoKeep(t.dataset.undo); return render(); }
+  if (t.dataset.remove !== undefined) { const l = R.lines.splice(Number(t.dataset.remove), 1)[0]; log(seller(), 'Removed product', sku(l.sku).name); R.resolutions.push({ id:'manual', t:'Product removed', how:'accepted', detail:`Removed ${sku(l.sku).name}`, at:new Date() }); return render(); }
+  const say = (id, msg) => { const el = document.getElementById(id); if (el) el.textContent = msg; };
+  switch (t.id) {
+    case 'fClear': case 'fClear2': UI.fx = { exp:'', risk:'', st:'', flag:'', ad:'', en:'' }; UI.q = ''; return render();
+    case 'reset': UI.dismissed = {}; UI.fx = { exp:'', risk:'', st:'', flag:'', ad:'', en:'' }; seedAll(); UI.view = 'home'; UI.aview = 'inbox'; UI.reviewKey = null; R = null; render(); return top0();
+    case 'addLine': { const v = document.getElementById('addSku').value; if (!v) return; const l = { sku:v, base:null }; setQty(l, sku(v).unit === 'user' ? 50 : 1); setDisc(l, 0); R.lines.push(l); log(seller(), 'Added product', sku(v).name); R.resolutions.push({ id:'manual', t:'Product added', how:'accepted', detail:`Added ${sku(v).name}`, at:new Date() }); return render(); }
+    case 'redraft': R.justTouched = false; R.justification = ''; return render();
+    case 'submit': { const j = document.getElementById('just').value.trim(); if (!j) { say('justErr', 'Add a note for approvers. A short one is fine.'); document.getElementById('just').classList.add('invalid'); return document.getElementById('just').focus(); }
+      R.justification = j; R.justTouched = true; submit(); UI.view = 'track'; render(); return top0(); }
+    case 'rework': reopen(); UI.view = 'quote'; render(); return top0();
+    case 'sendAnswer': { const v = document.getElementById('answer').value.trim(); if (!v) { say('ansErr', 'Write an answer first.'); return document.getElementById('answer').focus(); } answerCore(t.dataset.role, v); return render(); }
+    case 'sendContract': { UI.ctTried = true; const er = ctErrors(R.ct); if (Object.keys(er).length) { render(); const f = document.querySelector('#app input.invalid'); if (f) f.focus(); return; }
+      const ct = R.ct; R.contract.sent = true; UI.ctTried = false;
+      log(seller(), 'Renewal contract sent for signature', `To ${ct.sigName.v} (${ct.sigEmail.v}) · ${eur(calc().tcv)} total`);
+      const edited = Object.keys(ct).filter(f => ct[f] && ct[f].edited).length; if (edited) log('System', 'Contract fields changed before sending', `${edited} prefilled field${edited > 1 ? 's' : ''} edited`);
+      render(); return top0(); }
+    case 'useSig': { const n = R.ct.lc.newSig; ['name','title','email'].forEach(x => { const f = 'sig' + x[0].toUpperCase() + x.slice(1); R.ct[f] = { v:n[x], src:'crm' }; }); return render(); }
+    case 'doApprove': { const v = document.getElementById('decNote').value.trim(); withR(RENEWALS[UI.reviewKey], () => approveCore(UI.role, v)); UI.aview = 'inbox'; render(); return top0(); }
+    case 'doReject': { const v = document.getElementById('rejText').value.trim(); if (!v) { say('rejErr', 'A reason is required. The AE sees it and it’s kept in the audit log.'); document.getElementById('rejText').classList.add('invalid'); return document.getElementById('rejText').focus(); }
+      withR(RENEWALS[UI.reviewKey], () => rejectCore(UI.role, v)); UI.aview = 'inbox'; render(); return top0(); }
+    case 'doAsk': { const v = document.getElementById('askText').value.trim(); if (!v) { say('askErr', 'Write your question first.'); document.getElementById('askText').classList.add('invalid'); return document.getElementById('askText').focus(); }
+      withR(RENEWALS[UI.reviewKey], () => askCore(UI.role, v)); UI.aview = 'inbox'; render(); return top0(); }
+  }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  const fm = { fExp:'exp', fRisk:'risk', fSt:'st', fFlag:'flag', fAd:'ad', fEn:'en' }; if (fm[t.id]) { UI.fx[fm[t.id]] = t.value; return render(); }
+  if (t.dataset.ct) { R.ct[t.dataset.ct].v = t.value; R.ct[t.dataset.ct].edited = true; return; }
+  if (t.id === 'roleSel') { UI.role = t.value; UI.aview = 'inbox'; UI.reviewKey = null; UI.df = 'all'; return render(); }
+  if (t.dataset.line !== undefined) { const l = R.lines[Number(t.dataset.line)]; if (t.dataset.k === 'qty') setQty(l, t.value); else setDisc(l, t.value); return later(); }
+  if (t.id === 'monthsIn') { setMonths(R, t.value); return later(); }
+  if (t.id === 'payment' || t.id === 'usage' || t.id === 'start') { R[t.id] = t.value; return later(); }
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'wSearch') { UI.q = t.value; return render(); }
+  if (t.dataset.ct) { const f = t.dataset.ct, c = R.ct[f]; c.v = t.value; c.edited = true; if (c.src === 'need' && t.value.trim()) { c.src = 'you'; }
+    if (UI.ctTried) { const er = ctErrors(R.ct); t.classList.toggle('invalid', !!er[f]); const m = document.getElementById('ctm-' + f); if (m) m.innerHTML = msgHtml(er[f]); } return; }
+  if (['just','rejText','askText','answer'].includes(t.id)) { t.classList.remove('invalid'); const m = { just:'justErr', rejText:'rejErr', askText:'askErr', answer:'ansErr' }[t.id]; const el = document.getElementById(m); if (el) el.textContent = ''; if (t.id === 'just') { R.justification = t.value; R.justTouched = true; } return; }
+  if (t.dataset.line !== undefined) { const i = Number(t.dataset.line), l = R.lines[i]; if (t.dataset.k === 'qty') setQty(l, t.value); else setDisc(l, t.value);
+    const err = t.dataset.k === 'qty' ? l.qtyErr : l.discErr; t.className = err ? 'invalid' : ''; const m = document.querySelector(`[data-msg="${t.dataset.k === 'qty' ? 'q' : 'd'}${i}"]`); if (m) m.innerHTML = msgHtml(err); return liveAssist(); }
+  if (t.id === 'monthsIn') { setMonths(R, t.value); t.className = R.monthsErr ? 'invalid' : ''; document.getElementById('m-months').innerHTML = msgHtml(R.monthsErr); return liveAssist(); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('#app input[type=text]')) e.target.blur(); });
+
+seedAll();
+render();
+
+</script>
+</body>
+</html>

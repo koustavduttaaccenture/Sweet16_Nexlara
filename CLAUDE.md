@@ -20,6 +20,7 @@ cp .env.example .env                                           # then fill AZURE
 .venv/Scripts/python -m pytest                                 # all tests (no LLM credentials needed)
 .venv/Scripts/python -m pytest tests/test_rules.py::test_lep_golden   # single test
 .venv/Scripts/python scripts/check_llm.py [model ...]          # smoke-test Foundry connectivity per model
+.venv/Scripts/python scripts/reset_ui_state.py [--dry-run]     # wipe UI state (audit.db + exports/), backup in .backups/; --list / --restore [NAME]
 ```
 
 `tests/conftest.py` points `AUDIT_DB_PATH` at a temporary DB so tests never touch the real `audit.db`. The agent wiring test uses a scripted fake chat client, so it runs offline.

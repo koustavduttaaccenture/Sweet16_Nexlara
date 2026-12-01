@@ -203,6 +203,22 @@ class AuditStore:
         with self._conn() as c:
             return [dict(x) for x in c.execute(sql + " ORDER BY e.seq", args)]
 
+    def auto_approvals(self) -> list[dict]:
+        """Every (live or shadow) auto-approval decision with its post-audit reviews (read-only join)."""
+        with self._conn() as c:
+            decisions = [dict(x) for x in c.execute(
+                "SELECT e.*, r.quote_id FROM events e JOIN runs r ON r.run_id=e.run_id "
+                "WHERE e.type='decision' AND e.name LIKE 'AUTO-APPROVAL%' ORDER BY e.seq")]
+            reviews = [dict(x) for x in c.execute(
+                "SELECT * FROM events WHERE type='hitl' AND name LIKE 'POST-AUDIT%' ORDER BY seq")]
+        by_target: dict[str, list[dict]] = {}
+        for r in reviews:
+            target = json.loads(r["payload_json"] or "{}").get("reviewed_event_id")
+            by_target.setdefault(target, []).append(r)
+        for d in decisions:
+            d["reviews"] = by_target.get(d["event_id"], [])
+        return decisions
+
     def verify_chain(self) -> tuple[bool, int, str | None]:
         """Recompute every hash. Returns (ok, events_checked, first_bad_event_id)."""
         prev = GENESIS

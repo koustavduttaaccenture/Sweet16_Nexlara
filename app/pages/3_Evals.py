@@ -50,7 +50,9 @@ m[1].metric("Approval rate: historical → projected", f"{k['historical_approval
 m[2].metric("Approval cycle days avoidable", f"{k['approval_cycle_days_avoided']:,.0f}",
             help="Sum of days_in_approval of rejected versions the assistant would have caught and fixed.")
 m[3].metric("Approved despite blockers", k["approved_with_blockers"],
-            help="Compliance risk: approved historically although a Blocker rule fails (offline approvals/bypass).")
+            f"{k['approved_with_blockers_bypass']} never recorded as waived (bypass)", delta_color="off",
+            help="GCF: a documented waiver (approver at the tier, timestamp, rationale) is legitimate; an approval "
+                 "where the blocker was never recorded as waived is a bypass.")
 m2 = st.columns(4)
 m2[0].metric("Root-cause match", f"{(k['root_cause_match_rate'] or 0):.0%}",
              help="Share of rejections whose rejection_reason_code maps to a rule the assistant flagged.")
@@ -59,6 +61,24 @@ m2[2].metric("Auto-approval eligible after fixes", f"{k['auto_approval_rate_afte
              help="Historical quotes were not built from the pre-approved catalogue, so discounts exceed the "
                   "pre-approved bands. New drafts default to the bands and can auto-approve.")
 m2[3].metric("Quotes replayed", k["quotes"])
+m3 = st.columns(4)
+m3[0].metric("First-pass rate (our definition)",
+             f"{k['first_pass_rate_per_opp']:.0%}" if k["first_pass_rate_per_opp"] is not None else "—",
+             f"GCF-reported FY24: {k['first_pass_reported_fy24']:.0%}", delta_color="off",
+             help=f"First DECIDED submission per opportunity ({k['first_pass_opportunities']} opportunities). "
+                  f"Excluded: {k['first_pass_excluded_quotes']} drafts / quotes still in approval. The 54% is GCF Ops "
+                  "reporting for the whole FY24 book; this extract is a sample, so the two are not measured the same way.")
+m3[1].metric("Approvals per revision", f"{k['approvals_per_revision'] or 0:.2f}",
+             f"DoA-mandated {k['mandated_per_revision'] or 0:.2f} · habit {(k['habit_share'] or 0):.0%}",
+             delta_color="off",
+             help="Approvals on decided revisions vs the number the DoA tier mandates; the excess is habit "
+                  "(re-reviews), not mandate. Industry median 1.3, top quartile 1.0.")
+m3[2].metric("Would auto-approve as-is (shadow)", k["auto_approval_eligible_as_is"],
+             help="Quotes meeting every auto-approval condition without fixes. Auto-approval runs in shadow mode "
+                  "until the CFO signs off the governance.")
+m3[3].metric("ML score accuracy (advisory)", f"{(k['ml_score_accuracy'] or 0):.0%}",
+             help="Share of decided quotes where score >= 0.5 matched the outcome. GCF: advisory only, most AEs "
+                  "ignore it - not used by any rule.")
 
 # ---- category chart (single series) + table view ----
 counts = view.category_label.value_counts().rename_axis("Outcome").reset_index(name="Quotes")

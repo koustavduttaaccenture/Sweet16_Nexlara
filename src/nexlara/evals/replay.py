@@ -19,14 +19,16 @@ from nexlara.audit.store import get_store, log_event, run_context, span
 from nexlara.config import get_settings
 from nexlara.data.repo import get_repo
 from nexlara.llm import make_chat_client
-from nexlara.rules.engine import load_ruleset
+from nexlara.rules.engine import catalogue_subset, doa_tier, load_ruleset
 from nexlara.rules.service import RulesService
 
 CATEGORIES = {
     "caught": "Rejected - assistant would have caught it pre-submission",
     "gap": "Rejected - outside current rules (approver judgement)",
     "consistent_pass": "Approved - assistant agrees",
-    "risk": "Approved despite rule blockers (compliance risk)",
+    "risk_waived": "Approved with blockers - documented waiver",
+    "risk_waiver_undocumented": "Approved with blockers - flag waived without rationale",
+    "risk_bypass": "Approved with blockers - never recorded as waived (bypass)",
     "pending_fail": "Open - assistant predicts rejection",
     "pending_pass": "Open - assistant predicts pass",
 }
@@ -40,11 +42,30 @@ class ReplayResult:
     details: dict  # quote_id -> dict(report, fixed_report, fixes, draft, fixed_draft)
 
 
-def _categorise(status: str, verdict: str) -> str:
+RISK_CATEGORIES = ("risk_waived", "risk_waiver_undocumented", "risk_bypass")
+
+
+def waiver_status(flags: pd.DataFrame, blockers) -> str:
+    """GCF: a documented waiver (actor, timestamp, rationale) is legitimate; a blocker never recorded as waived on
+    an approved quote is a bypass. Historical flags carry no actor, so rationale is the documentation test."""
+    states = []
+    for b in blockers:
+        f = flags[(flags.flag_code == b.dhi_code) & (flags.status == "Waived")] if b.dhi_code else flags.iloc[0:0]
+        if not len(f):
+            return "risk_bypass"
+        documented = f.mitigation_comment.notna().any() or f.approver_comment.notna().any()
+        states.append(documented)
+    return "risk_waived" if all(states) else "risk_waiver_undocumented"
+
+
+def _categorise(status: str, verdict: str, flags: pd.DataFrame | None = None, blockers=()) -> str:
     if status == "Rejected":
         return "caught" if verdict == "FAIL" else "gap"
     if status == "Approved":
-        return "consistent_pass" if verdict == "PASS" else "risk"
+        if verdict == "PASS":
+            return "consistent_pass"
+        return waiver_status(flags if flags is not None else pd.DataFrame(
+            columns=["flag_code", "status", "mitigation_comment", "approver_comment"]), blockers)
     return "pending_fail" if verdict == "FAIL" else "pending_pass"
 
 
@@ -67,7 +88,9 @@ def replay_all(actor_id: str = "system", ruleset_version: str | None = None) -> 
                     fixed_q, fixed_rep, applied = rules.simulate_minimal_fixes(q)
                     status, code = qrow["quote_status"], qrow.get("rejection_reason_code")
                     code = None if pd.isna(code) else code
-                    cat = _categorise(status, rep.verdict)
+                    cat = _categorise(status, rep.verdict, repo.flags_for_quote(qid), rep.blockers)
+                    tier, _ = doa_tier(q, rs, catalogue_subset(q, rules.catalogue))
+                    approvals = qrow.get("approvals_count_this_version")
                     failed_ids = [f.rule_id for f in rep.failures]
                     matched = bool(code) and any(code in code_map.get(fid, set()) for fid in failed_ids)
                     days = qrow.get("days_in_approval")
@@ -86,6 +109,12 @@ def replay_all(actor_id: str = "system", ruleset_version: str | None = None) -> 
                         "verdict_after_fixes": fixed_rep.verdict, "tier_after_fixes": fixed_rep.routing.tier,
                         "auto_approval_after_fixes": fixed_rep.routing.auto_approval_eligible,
                         "acv": rep.acv,
+                        "auto_approval_eligible": rep.routing.auto_approval_eligible,
+                        "human_review_triggers": "; ".join(rep.routing.human_review_triggers),
+                        "doa_tier": tier,
+                        "approvals_count": None if pd.isna(approvals) else int(approvals),
+                        "doa_required_approvals": int((rs.spec.get("doa", {}).get("required_approvals") or {})
+                                                      .get(tier, 1)),
                     }
                     rows.append(row)
                     details[qid] = {"draft": q, "report": rep, "fixed_draft": fixed_q, "fixed_report": fixed_rep,
@@ -96,6 +125,41 @@ def replay_all(actor_id: str = "system", ruleset_version: str | None = None) -> 
             df = pd.DataFrame(rows)
             root.set(summary=kpis(df))
     return ReplayResult(run_id=run_id, ruleset_version=rs.version, df=df, details=details)
+
+
+def first_pass(df: pd.DataFrame) -> dict:
+    """Our first-pass definition (agreed with GCF to state explicitly): per opportunity, the FIRST DECIDED
+    submission (lowest version that was Approved or Rejected). Excluded: drafts, quotes still in approval, and
+    opportunities without any decided quote. Shown next to the GCF-reported FY24 figure (whole book)."""
+    decided = df[df.historical_status.isin(["Approved", "Rejected"])]
+    first = decided.sort_values("version").groupby("opp_id", as_index=False).first()
+    return {"first_pass_rate_per_opp": round(float((first.historical_status == "Approved").mean()), 3)
+            if len(first) else None,
+            "first_pass_opportunities": int(len(first)),
+            "first_pass_excluded_quotes": int(len(df) - len(decided)),
+            "first_pass_reported_fy24": 0.54}
+
+
+def approvals_per_revision(df: pd.DataFrame) -> dict:
+    """Approvals per decided revision vs the DoA-mandated number for its tier; the excess is habit, not mandate.
+    Benchmark: industry median 1.3, top quartile 1.0."""
+    d = df[df.historical_status.isin(["Approved", "Rejected"]) & df.approvals_count.notna()]
+    if not len(d):
+        return {"approvals_per_revision": None, "mandated_per_revision": None, "habit_share": None}
+    actual, mandated = d.approvals_count.astype(float), d.doa_required_approvals.astype(float)
+    excess = (actual - mandated).clip(lower=0).sum()
+    return {"approvals_per_revision": round(float(actual.mean()), 2),
+            "mandated_per_revision": round(float(mandated.mean()), 2),
+            "habit_share": round(float(excess / actual.sum()), 3) if actual.sum() else None,
+            "approvals_benchmark_median": 1.3, "approvals_benchmark_top_quartile": 1.0}
+
+
+def ml_score_accuracy(df: pd.DataFrame, threshold: float = 0.5) -> float | None:
+    """Advisory ML score (GCF: not to be built on). Share of decided quotes where score>=threshold matches outcome."""
+    d = df[df.historical_status.isin(["Approved", "Rejected"]) & df.ml_score.notna()]
+    if not len(d):
+        return None
+    return round(float(((d.ml_score.astype(float) >= threshold) == (d.historical_status == "Approved")).mean()), 3)
 
 
 def kpis(df: pd.DataFrame) -> dict:
@@ -122,7 +186,14 @@ def kpis(df: pd.DataFrame) -> dict:
         "caught_and_fixable": int(len(caught_fixable)),
         "projected_approval_rate": round(float(projected), 3),
         "approval_cycle_days_avoided": round(float(caught_fixable.days_in_approval.fillna(0).sum()), 1),
-        "approved_with_blockers": int((approved.category == "risk").sum()),
+        "approved_with_blockers": int(approved.category.isin(RISK_CATEGORIES).sum()),
+        "approved_with_blockers_bypass": int((approved.category == "risk_bypass").sum()),
+        "approved_with_blockers_waived": int(approved.category.isin(["risk_waived",
+                                                                     "risk_waiver_undocumented"]).sum()),
+        "auto_approval_eligible_as_is": int(df.auto_approval_eligible.sum()),
+        "ml_score_accuracy": ml_score_accuracy(df),
+        **first_pass(df),
+        **approvals_per_revision(df),
         "auto_approval_eligible_after_fixes": int(df.auto_approval_after_fixes.sum()),
         "auto_approval_rate_after_fixes": round(float(df.auto_approval_after_fixes.mean()), 3),
     }

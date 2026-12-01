@@ -45,6 +45,7 @@ class DraftRequest(BaseModel):
     emulate_cpq_auto_attach: bool = True
     request_text: str = ""  # natural-language request for the agent
     submission_notes: str = ""
+    customer_contact: str = ""
     attestations: Attestations = Field(default_factory=Attestations)
 
 
@@ -93,7 +94,7 @@ def make_line(repo: D365Repository, line_id: str, sku_id: str, quantity: float, 
         unit_metric=s["unit_metric"], license_model=s["license_model"], quantity=float(quantity),
         list_price=list_price, lep=lep, net_price=round(net_price, 4), discount_pct=round(disc, 2),
         lifecycle_status=lifecycle, successor_sku_id=s.get("successor_sku_id"), is_auto_attached=auto,
-        ssp_documented=(s.get("ssp_published_eur") is not None) or s["license_model"] in ("Subscription", "Perpetual"),
+        ssp_documented=(s.get("ssp_published_eur") is not None) or s["license_model"] == "Perpetual",  # no SSP = gap
         overage_rate=s.get("overage_rate_eur"), source=source)
 
 
@@ -137,8 +138,14 @@ def build_quote_draft(req: DraftRequest, repo: D365Repository, quote_id: str) ->
         contract_start=start, contract_end=add_years(start, term) - timedelta(days=1), close_date=close or start,
         license_model=req.license_model, mcca_status=req.mcca_status, t_and_c_type=req.t_and_c_type,
         ramp_pct=normalise_ramp(req.ramp_pct, term), submission_notes=req.submission_notes,
-        attestations=req.attestations,
+        customer_contact=req.customer_contact, attestations=req.attestations,
+        pipeline_estimated_acv=float(opp["estimated_acv_eur"]) if opp and opp.get("estimated_acv_eur") else None,
     )
+    q.renewal_risk_score = repo.renewal_risk_score(opp, q.account_name)
+    if q.deal_type == "Renewal":
+        q.previous_contract = repo.previous_contract(req.opp_id)
+        if q.previous_contract:
+            sources["previous_contract"] = "d365"
     for f in ("currency", "license_model", "mcca_status", "t_and_c_type"):
         sources[f] = "user"
 

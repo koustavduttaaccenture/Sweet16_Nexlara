@@ -39,7 +39,8 @@ class RulesService:
         evaluate_fn = self.validate if log else (lambda x, reason="": evaluate(x, self.ruleset, self.catalogue))
         report = evaluate_fn(q, reason="simulate: baseline")
         for i in range(max_rounds):
-            blocking = report.failures  # "pass ALL validation rules": blockers and warnings
+            # "pass ALL validation rules": open blockers and warnings (Info findings and waived blockers excluded)
+            blocking = [r for r in report.failures if r.severity != "Info" and r.waiver is None]
             if not blocking:
                 break
             plan = [f for f in minimal_fix_plan(self.fixes(q, report))

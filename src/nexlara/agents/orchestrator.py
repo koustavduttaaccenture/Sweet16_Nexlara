@@ -21,13 +21,14 @@ from ulid import ULID
 
 from nexlara.agents import prompts
 from nexlara.agents.drafting import DraftRequest, build_quote_draft
-from nexlara.agents.tools import DraftSession, build_tools, draft_summary, report_summary
+from nexlara.agents.tools import DraftSession, build_tools, draft_summary, historical_pass_through, report_summary
 from nexlara.audit.middleware import AUDIT_MIDDLEWARE, CHAT_MIDDLEWARE
-from nexlara.audit.store import get_store, log_event, run_context, span
+from nexlara.audit.store import get_store, log_event, now_iso, run_context, span
 from nexlara.config import get_settings
 from nexlara.data.repo import get_repo
 from nexlara.llm import LLMNotConfigured, make_chat_client
-from nexlara.models import Fix, QuoteDraft, RuleReport, deal_type_for
+from nexlara.models import Fix, QuoteDraft, RuleReport, Waiver, deal_type_for
+from nexlara.rules.engine import catalogue_subset, classify_amendment, doa_tier, waiver_problems
 from nexlara.rules.service import RulesService
 
 RENEWAL_WORDS = re.compile(r"\b(renew|renewal|restructure|extend|extension|expiry|expiring)\b", re.I)
@@ -64,12 +65,22 @@ def fallback_narrative(q: QuoteDraft, rep: RuleReport, fixes: list[Fix], reason:
     lines = [f"> LLM narrative unavailable ({reason}). Deterministic summary from the Rules Service:\n",
              "### Draft summary",
              f"{q.account_name or 'Customer'} - {q.deal_motion} ({q.deal_type}), {q.contract_years or '?'} years, "
-             f"ACV €{q.acv:,.0f}, TCV €{q.tcv:,.0f}. Route: **{rep.routing.tier}**.",
-             "### Issues and how to fix them"]
+             f"ACV €{q.acv:,.0f}, TCV €{q.tcv:,.0f}. Route: **{rep.routing.tier}**."]
+    r = rep.routing
+    if r.auto_approval_eligible and r.auto_approval_mode == "shadow":
+        lines.append("Would qualify for auto-approval, but auto-approval is in shadow mode (no CFO sign-off yet), "
+                     f"so it still goes to the {r.tier}.")
+    if r.human_review_triggers:
+        lines.append("A person must review this quote: " + "; ".join(r.human_review_triggers) + ".")
+    lines.append("### Issues and how to fix them")
     if not rep.failures:
         lines.append("- No rule failures.")
-    for f in sorted(rep.failures, key=lambda r: r.severity != "Blocker"):
-        lines.append(f"- **{f.rule_id}** ({f.severity}): {f.message} -> {f.remediation}")
+    sev_order = {"Blocker": 0, "Warning": 1, "Info": 2}
+    for f in sorted(rep.failures, key=lambda x: sev_order.get(x.severity, 3)):
+        extra = [x for x in (historical_pass_through(f.dhi_code),
+                             "Rule not yet confirmed by Finance." if f.assumption else None) if x]
+        status = "waived" if f.waiver else f.severity
+        lines.append(f"- {f.message} **Fix:** {f.remediation} {' '.join(extra)} ({f.rule_id}, {status})")
     if fixes:
         lines.append("### Proposed fixes")
         lines += [f"- [{f.kind}] {f.title}: {f.detail}" for f in fixes]
@@ -197,14 +208,94 @@ def hitl_set_evidence(run_id: str, actor_id: str, draft: QuoteDraft, field_name:
     return draft, rep
 
 
+def hitl_waive_blocker(run_id: str, actor_id: str, actor_role: str, draft: QuoteDraft, rule_id: str,
+                       rationale: str) -> tuple[QuoteDraft, RuleReport]:
+    """An approver waives a Blocker. Only an approver whose DoA tier is >= the quote's required tier may do so,
+    and actor, timestamp and rationale are mandatory. Invalid waivers are refused and audited."""
+    rules = RulesService()
+    with run_context(run_id, actor_id):
+        with span("hitl", f"WAIVE {rule_id}", agent="Human", rationale=rationale or None,
+                  payload={"rule_id": rule_id, "actor_role": actor_role, "quote_version_before": draft.version}) as sp:
+            cat = catalogue_subset(draft, rules.catalogue)
+            required, _ = doa_tier(draft, rules.ruleset, cat)
+            waiver = Waiver(rule_id=rule_id, actor_id=actor_id, actor_role=actor_role, timestamp=now_iso(),
+                            rationale=(rationale or "").strip())
+            problems = waiver_problems(waiver, required, rules.ruleset)
+            sp.set(required_tier=required, waiver=waiver.model_dump(), problems=problems)
+            if problems:
+                raise PermissionError("Waiver refused: " + "; ".join(problems))
+            draft = draft.model_copy(deep=True)
+            draft.waivers = [w for w in draft.waivers if w.rule_id != rule_id] + [waiver]
+            draft.version += 1
+            rep = rules.validate(draft, reason=f"re-validate after waiver of {rule_id}")
+            sp.set(quote_version_after=draft.version, verdict_after=rep.verdict)
+    return draft, rep
+
+
+def hitl_amend_after_approval(run_id: str, actor_id: str, approved: QuoteDraft, changes: dict, rationale: str
+                              ) -> tuple[QuoteDraft, dict, RuleReport | None]:
+    """Change an approved quote. Typos / contact details are administrative (logged: who, what, when, why);
+    anything touching price, quantity, terms, billing or dates (incl. close date) requires re-approval."""
+    if not (rationale or "").strip():
+        raise ValueError("A rationale is required for every change after approval.")
+    rules = RulesService()
+    unknown = set(changes) - set(QuoteDraft.model_fields)
+    if unknown:
+        raise ValueError(f"Unknown quote field(s): {', '.join(sorted(unknown))}")
+    after = QuoteDraft.model_validate({**approved.model_dump(), **changes})  # coerces types (e.g. ISO dates)
+    cls = classify_amendment(approved, after, rules.ruleset)
+    with run_context(run_id, actor_id):
+        with span("hitl", "AMEND after approval" + (" -> RE-APPROVAL REQUIRED" if cls["requires_reapproval"]
+                                                    else " (administrative)"), agent="Human", rationale=rationale,
+                  payload={"quote_id": approved.quote_id, "quote_version_before": approved.version,
+                           "before": {k: approved.model_dump(mode="json").get(k) for k in cls["changed_fields"]},
+                           "after": {k: after.model_dump(mode="json").get(k) for k in cls["changed_fields"]},
+                           **cls}) as sp:
+            after.version = approved.version + 1
+            rep = None
+            if cls["requires_reapproval"]:
+                rep = rules.validate(after, reason="re-validate amended quote (re-approval required)")
+                cls = {**cls, "verdict": rep.verdict, "tier": rep.routing.tier}
+            sp.set(quote_version_after=after.version)
+    return after, cls, rep
+
+
+def hitl_review_auto_approval(run_id: str, actor_id: str, event_id: str, agree: bool, rationale: str) -> str:
+    """Post-audit of a (shadow) auto-approval by a person: agree / disagree with the system decision."""
+    with run_context(run_id, actor_id):
+        return log_event("hitl", f"POST-AUDIT {'AGREE' if agree else 'DISAGREE'} with auto-approval", agent="Human",
+                         rationale=rationale or None, payload={"reviewed_event_id": event_id, "agree": agree})
+
+
+def _log_auto_approval(draft: QuoteDraft, report: RuleReport) -> None:
+    """Every auto-approval (live or shadow) is a decision event with actor, timestamp and rationale."""
+    r = report.routing
+    if not r.auto_approval_eligible:
+        return
+    live = r.tier == "Auto-approve"
+    log_event("decision", ("AUTO-APPROVAL" if live else "AUTO-APPROVAL (shadow)")
+              + (" [post-audit sample]" if r.post_audit_sample else ""),
+              agent=f"RulesService v{report.ruleset_version}", rationale="; ".join(r.reasons),
+              payload={"quote_id": draft.quote_id, "quote_version": draft.version, "mode": r.auto_approval_mode,
+                       "acv": report.acv, "post_audit_sample": r.post_audit_sample,
+                       "report_sha256": report.report_sha256, "ruleset_sha256": report.ruleset_sha256,
+                       "routed_to": r.tier})
+
+
 def hitl_final_decision(run_id: str, actor_id: str, draft: QuoteDraft, report: RuleReport, decision: str,
                         rationale: str) -> dict:
-    """AE/CRE final decision: 'submit' | 'submit_with_override' | 'save_draft' | 'discard'.
+    """AE/CRE final decision: 'submit' | 'submit_requesting_waiver' | 'save_draft' | 'discard'.
+    Sellers cannot waive blockers; submitting with open blockers asks the tier approver for a documented waiver.
     Writes a mock D365 CPQ payload for submit decisions."""
     with run_context(run_id, actor_id):
         payload = {"decision": decision, "verdict": report.verdict, "tier": report.routing.tier,
-                   "open_blockers": [b.rule_id for b in report.blockers], "quote_version": draft.version,
+                   "open_blockers": [b.rule_id for b in report.blockers],
+                   "waived_blockers": [b.rule_id for b in report.waived_blockers], "quote_version": draft.version,
+                   "auto_approval_eligible": report.routing.auto_approval_eligible,
+                   "auto_approval_mode": report.routing.auto_approval_mode,
                    "report_sha256": report.report_sha256, "ruleset_version": report.ruleset_version}
+        if decision.startswith("submit"):
+            _log_auto_approval(draft, report)
         export = None
         if decision.startswith("submit"):
             export = {"target": "D365 CPQ (mock)", "quote": draft.model_dump(mode="json"),

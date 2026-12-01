@@ -37,6 +37,7 @@ class BomLine(BaseModel):
     auto_attach_rationale: str | None = None
     ssp_documented: bool = True
     overage_rate: float | None = None
+    overage_capped: bool = False  # True when the contract caps overage units/value (uncapped -> human review)
     year1_acv: float = 0.0
     total_acv: float = 0.0  # whole-contract value of the line (all years)
     source: FieldSource = "user"
@@ -54,6 +55,27 @@ class Attestations(BaseModel):
     bypass_documentation_attached: bool | None = None
     discount_justification: str | None = None
     maintenance_rate_pct: float | None = None  # perpetual maintenance rate (% of net licence)
+    # ASC 606: variable consideration (overage / usage) estimated and constrained at inception (Revenue Accounting)
+    variable_consideration_estimate: bool | None = None
+
+
+class Waiver(BaseModel):
+    """A documented Blocker waiver. Only an approver with authority at the required DoA tier may grant one;
+    actor, timestamp and rationale are mandatory (GCF: an unrecorded waiver is a bypass)."""
+
+    rule_id: str
+    actor_id: str
+    actor_role: str  # DoA tier of the approver, e.g. "First Approver" | "MU CFO" | "Board"
+    timestamp: str  # ISO-8601, set by the HITL action (not by the Rules Service)
+    rationale: str
+
+
+class PreviousContract(BaseModel):
+    """Terms of the contract being renewed (from the last approved quote in D365)."""
+
+    quote_id: str
+    term_years: float | None = None
+    license_models: list[str] = Field(default_factory=list)
 
 
 class QuoteDraft(BaseModel):
@@ -73,9 +95,14 @@ class QuoteDraft(BaseModel):
     t_and_c_type: str = "Standard"
     ramp_pct: list[float] = Field(default_factory=list)  # % of full annual value billed per contract year
     declared_total_acv: float | None = None  # header value typed by the AE (historical Excel/CPQ transcription)
+    pipeline_estimated_acv: float | None = None  # CRM opportunity estimate (unaudited; BOM is authoritative)
+    renewal_risk_score: float | None = None  # D365 renewal risk signal (0-1)
+    previous_contract: PreviousContract | None = None  # renewals: contract being renewed
+    customer_contact: str = ""  # administrative field (changes do not need re-approval)
     submission_notes: str = ""
     lines: list[BomLine] = Field(default_factory=list)
     attestations: Attestations = Field(default_factory=Attestations)
+    waivers: list[Waiver] = Field(default_factory=list)
     field_sources: dict[str, str] = Field(default_factory=dict)  # field -> FieldSource (or provenance id)
     version: int = 1
 
@@ -112,11 +139,17 @@ class RuleResult(BaseModel):
     remediation: str = ""
     evidence: dict = Field(default_factory=dict)
     line_ids: list[str] = Field(default_factory=list)
+    assumption: bool = False  # rule logic/params not yet confirmed by the business -> show uncertainty
+    waiver: Waiver | None = None  # failed Blocker waived by an authorised approver
 
 
 class ApprovalRouting(BaseModel):
     tier: Literal["Auto-approve", "First Approver", "MU CFO", "Board"]
     auto_approval_eligible: bool
+    auto_approval_mode: Literal["live", "shadow", "off"] = "live"
+    # shadow: eligibility computed and audited, but the quote still goes to the DoA tier (no CFO sign-off yet)
+    human_review_triggers: list[str] = Field(default_factory=list)  # reasons a person must always review
+    post_audit_sample: bool = False  # auto-approval selected for after-the-fact human review
     reasons: list[str] = Field(default_factory=list)
 
 
@@ -138,7 +171,12 @@ class RuleReport(BaseModel):
 
     @property
     def blockers(self) -> list[RuleResult]:
-        return [r for r in self.failures if r.severity == "Blocker"]
+        """Open (unwaived) blockers - these make the verdict FAIL."""
+        return [r for r in self.failures if r.severity == "Blocker" and r.waiver is None]
+
+    @property
+    def waived_blockers(self) -> list[RuleResult]:
+        return [r for r in self.failures if r.severity == "Blocker" and r.waiver is not None]
 
     @property
     def warnings(self) -> list[RuleResult]:

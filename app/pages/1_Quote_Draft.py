@@ -5,8 +5,8 @@ import pandas as pd
 import streamlit as st
 
 from nexlara.agents.drafting import DraftRequest, LineRequest
-from nexlara.agents.orchestrator import (hitl_apply_fix, hitl_final_decision, hitl_set_evidence,
-                                         run_draft_assistant)
+from nexlara.agents.orchestrator import (hitl_amend_after_approval, hitl_apply_fix, hitl_final_decision,
+                                         hitl_set_evidence, hitl_waive_blocker, run_draft_assistant)
 from nexlara.audit.store import log_event, run_context
 from nexlara.config import get_settings
 from nexlara.data.repo import get_repo
@@ -91,7 +91,9 @@ with st.container(border=True):
         "Or describe the deal in your own words (the agent will build / complete the BOM)",
         placeholder="e.g. 3-year HCM deal for 2,000 users incl. payroll and learning, 15% off, standard support",
         height=80)
-    notes = st.text_input("Submission notes for approvers (optional)")
+    n1, n2 = st.columns(2)
+    notes = n1.text_input("Submission notes for approvers (optional)")
+    contact = n2.text_input("Customer contact (optional)")
 
     with st.expander("Evidence already available (only you can confirm these)"):
         e1, e2, e3 = st.columns(3)
@@ -99,6 +101,8 @@ with st.container(border=True):
         alloc = e1.checkbox("Revenue allocation schedule attached")
         ffs = e2.checkbox("Includes fixed-fee services")
         sow = e2.checkbox("Signed SoW attached", disabled=not ffs)
+        vc_est = e2.checkbox("Variable consideration estimate (overage / usage) from Revenue Accounting",
+                             help="ASC 606: overage and usage revenue estimated and constrained at inception.")
         bypass_doc = e3.checkbox("Written approval record for any bypass")
         just = e3.text_input("Discount justification")
 
@@ -123,9 +127,11 @@ if go:
         geography=None if opp else geography, deal_motion=motion, currency=currency,
         contract_start=start if set_start else None, term_years=int(term), license_model=lic, mcca_status=mcca,
         t_and_c_type=tc, ramp_pct=ramp, lines=lines, request_text=request_text, submission_notes=notes,
+        customer_contact=contact,
         attestations=Attestations(legal_signoff_nonstandard_tc=legal or None, revenue_allocation_schedule=alloc or None,
                                   has_fixed_fee_services=ffs, sow_signed=sow if ffs else None,
                                   bypass_documentation_attached=bypass_doc or None,
+                                  variable_consideration_estimate=vc_est or None,
                                   discount_justification=just or None))
     with st.spinner(f"{agent_name} is drafting, validating and explaining…"):
         res = run_draft_assistant(req, actor_id=actor, model=model, use_llm=use_llm)
@@ -220,25 +226,44 @@ with tab_f:
                 st.toast(f"Rejected {f.fix_id} - recorded")
     with st.expander("Manually set evidence"):
         ev_field = st.selectbox("Evidence", ["mcca_status", "legal_signoff_nonstandard_tc", "sow_signed",
-                                             "revenue_allocation_schedule", "bypass_documentation_attached",
-                                             "commercialisation_path_approved"])
+                                             "revenue_allocation_schedule", "variable_consideration_estimate",
+                                             "bypass_documentation_attached", "commercialisation_path_approved"])
         if st.button("Mark as provided"):
             value = "Signed" if ev_field == "mcca_status" else True
             ss.draft, ss.report = hitl_set_evidence(res.run_id, actor, draft, ev_field, value, rationale)
             st.rerun()
+    with st.expander("🛡️ Waive a Blocker (approvers only)"):
+        role = ui.APPROVER_ROLES.get(actor)
+        st.caption("Only the approver with authority at the quote's DoA tier can waive a Blocker. Actor, timestamp "
+                   "and rationale are recorded; an approval without a recorded waiver counts as a bypass.")
+        if not role:
+            st.info("Switch the sidebar actor to an approver (APPR-010, MUCFO-001, BOARD-001) to waive.")
+        elif not report.blockers:
+            st.success("No open blockers.")
+        else:
+            w_rule = st.selectbox("Blocker", [b.rule_id for b in report.blockers])
+            w_rat = st.text_area("Waiver rationale (required)", key="waiver_rationale")
+            if st.button(f"Waive as {role}", disabled=not w_rat.strip()):
+                try:
+                    ss.draft, ss.report = hitl_waive_blocker(res.run_id, actor, role, draft, w_rule, w_rat)
+                    st.rerun()
+                except PermissionError as e:
+                    st.error(str(e))
 
 with tab_d:
     st.markdown(f"Current verdict: **{report.verdict}** · route **{report.routing.tier}** · "
                 f"open blockers: {', '.join(b.rule_id for b in report.blockers) or 'none'}")
     d_rat = st.text_area("Decision rationale", key="decision_rationale",
                          placeholder="Required when submitting with open blockers")
+    st.caption("Sellers cannot waive Blockers. Submitting with open blockers asks the approver at the DoA tier for "
+               "a documented waiver.")
     d1, d2, d3, d4 = st.columns(4)
     decision = None
     if d1.button("📤 Submit to approval", disabled=report.verdict != "PASS", type="primary"):
         decision = "submit"
-    if d2.button("⚠️ Submit with override", disabled=report.verdict == "PASS" or not d_rat.strip(),
-                 help="You keep the final decision - the override and its rationale are audited."):
-        decision = "submit_with_override"
+    if d2.button("⚠️ Submit & request waiver", disabled=report.verdict == "PASS" or not d_rat.strip(),
+                 help="You keep the final decision - the request and its rationale are audited."):
+        decision = "submit_requesting_waiver"
     if d3.button("💾 Save as draft"):
         decision = "save_draft"
     if d4.button("🗑️ Discard"):
@@ -248,3 +273,27 @@ with tab_d:
     if ss.get("decision"):
         st.success(f"Decision recorded: **{ss.decision['decision']}**")
         st.json(ss.decision)
+
+    if (ss.get("decision") or {}).get("decision", "").startswith("submit"):
+        st.markdown("#### ✏️ Change after approval")
+        st.caption("Typos and contact details are administrative (logged: who, what, when, why). Anything touching "
+                   "price, quantity, terms, billing or dates - **including close date** - needs re-approval.")
+        a1, a2, a3 = st.columns(3)
+        new_account = a1.text_input("Account name", value=draft.account_name, key="amend_account")
+        new_contact = a2.text_input("Customer contact", value=draft.customer_contact, key="amend_contact")
+        new_close = a3.date_input("Close date", value=draft.close_date or date.today(), key="amend_close")
+        a_rat = st.text_input("Why (required)", key="amend_rationale")
+        if st.button("Record change", disabled=not a_rat.strip()):
+            changes = {k: v for k, v, old in (("account_name", new_account, draft.account_name),
+                                               ("customer_contact", new_contact, draft.customer_contact),
+                                               ("close_date", new_close, draft.close_date)) if v != old}
+            if not changes:
+                st.info("Nothing changed.")
+            else:
+                ss.draft, cls, new_rep = hitl_amend_after_approval(res.run_id, actor, draft, changes, a_rat)
+                if new_rep is not None:
+                    ss.report = new_rep
+                if cls["requires_reapproval"]:
+                    st.warning(f"Re-approval required ({', '.join(cls['material'])}): {cls['reason']}.")
+                else:
+                    st.success("Administrative change recorded - no re-approval needed.")

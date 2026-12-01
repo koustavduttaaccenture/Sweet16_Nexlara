@@ -126,6 +126,47 @@ def _declared_acv(q: QuoteDraft, rule: dict, cat: Catalogue):
     return True, f"Declared ACV within {tol}% of BOM-calculated ACV.", ev, [], None
 
 
+@evaluator("R-DATA-003")
+def _pipeline_vs_bom(q: QuoteDraft, rule: dict, cat: Catalogue):
+    p = rule.get("params", {})
+    est = q.pipeline_estimated_acv
+    if not est or q.acv <= 0:
+        return True, "No CRM pipeline estimate to compare - BOM ACV is authoritative.", {"bom_acv": q.acv}, [], None
+    max_ratio, total_pct = float(p.get("max_ratio", 2.0)), float(p.get("total_match_pct", 15))
+    ratio = est / q.acv
+    looks_total = q.tcv > 0 and abs(est - q.tcv) / q.tcv * 100 <= total_pct
+    ev = {"crm_estimate": est, "bom_acv": q.acv, "bom_tcv": q.tcv, "ratio": round(ratio, 2),
+          "contract_years": q.contract_years, "estimate_looks_like_total": looks_total}
+    if ratio > max_ratio or ratio < 1 / max_ratio:
+        hint = ("it is close to the BOM total contract value, so it is probably a multi-year total, not an annual "
+                "figure" if looks_total else "check contract years and whether the estimate is annual or total")
+        return (False, f"CRM estimate {_eur(est)} is {ratio:.1f}x the BOM ACV {_eur(q.acv)}; {hint}. "
+                "The BOM is the number to trust for this quote.", ev, [], None)
+    return True, f"CRM estimate within {max_ratio:g}x of BOM ACV.", ev, [], None
+
+
+@evaluator("R-DATA-004")
+def _catalogue_prices(q: QuoteDraft, rule: dict, cat: Catalogue):
+    tol = float(rule.get("params", {}).get("tolerance_eur", 0.01))
+    bad = []
+    for l in q.lines:
+        s = cat.get(l.sku_id)
+        if not s:
+            continue  # unknown SKU is reported by R-DATA-001
+        issues = []
+        if s.get("list_price_eur") is not None and abs(l.list_price - float(s["list_price_eur"])) > tol:
+            issues.append(f"list {_eur(l.list_price)} vs catalogue {_eur(float(s['list_price_eur']))}")
+        if s.get("lep_eur") is not None and abs(l.lep - float(s["lep_eur"])) > tol:
+            issues.append(f"LEP {_eur(l.lep)} vs catalogue {_eur(float(s['lep_eur']))}")
+        if issues:
+            bad.append((l, issues))
+    if bad:
+        ev = {"lines": [{"line_id": l.line_id, "sku_id": l.sku_id, "issues": i} for l, i in bad]}
+        detail = "; ".join(f"{l.sku_id}: {', '.join(i)}" for l, i in bad)
+        return False, f"{len(bad)} line(s) priced off a stale or mistyped price list: {detail}.", ev, [l.line_id for l, _ in bad], None
+    return True, "All list prices and LEP floors match the catalogue.", {}, [], None
+
+
 @evaluator("R-LEP-001")
 def _lep(q: QuoteDraft, rule: dict, cat: Catalogue):
     tol = rule.get("params", {}).get("tolerance_eur", 0.01)
@@ -238,6 +279,17 @@ def _ssp(q: QuoteDraft, rule: dict, cat: Catalogue):
     return True, "SSP documented for all Consumption / Subscription+Overage lines.", {}, [], None
 
 
+@evaluator("R-606-003")
+def _variable_consideration(q: QuoteDraft, rule: dict, cat: Catalogue):
+    models = set(rule.get("params", {}).get("license_models", []))
+    hits = [l for l in q.lines if l.license_model in models]
+    if hits and not q.attestations.variable_consideration_estimate:
+        ev = {"lines": [{"line_id": l.line_id, "sku_id": l.sku_id, "license_model": l.license_model} for l in hits]}
+        return (False, f"{len(hits)} overage/usage line(s) without a variable consideration estimate constrained at "
+                "inception: " + ", ".join(l.sku_id for l in hits) + ".", ev, [l.line_id for l in hits], None)
+    return True, "Variable consideration estimate in place or not applicable.", {}, [], None
+
+
 def _is_mixed(q: QuoteDraft) -> bool:
     models = {l.license_model for l in q.lines}
     return "Perpetual" in models and bool(models - {"Perpetual"})
@@ -326,43 +378,16 @@ def _tc(q: QuoteDraft, rule: dict, cat: Catalogue):
 TIER_ORDER = ["Auto-approve", "First Approver", "MU CFO", "Board"]
 
 
-def route_approval(q: QuoteDraft, results: list[RuleResult], rs: RuleSet, cat: Catalogue) -> ApprovalRouting:
-    doa, auto = rs.spec.get("doa", {}), rs.spec.get("auto_approval", {})
+def doa_tier(q: QuoteDraft, rs: RuleSet, cat: Catalogue) -> tuple[str, list[str]]:
+    """Human DoA tier required for this quote (ACV band + MU CFO escalators). Board-set; never lowered."""
+    doa = rs.spec.get("doa", {})
     acv = q.acv
-    reasons: list[str] = []
-
-    blockers = [r for r in results if not r.passed and r.severity == "Blocker"]
-    warnings = [r for r in results if not r.passed and r.severity == "Warning"]
-    checks = {
-        "no blocker": not blockers,
-        "no warnings": auto.get("allow_warnings", False) or not warnings,
-        f"ACV <= {_eur(auto.get('max_acv_eur', 0))}": acv <= auto.get("max_acv_eur", 0),
-        f"segment in {auto.get('segments')}": q.segment in auto.get("segments", []),
-        f"T&C in {auto.get('t_and_c_types')}": q.t_and_c_type in auto.get("t_and_c_types", []),
-        "MCCA signed": (q.mcca_status == "Signed") or not auto.get("require_mcca_signed", True),
-    }
-    if auto.get("require_catalogue_only", True):
-        checks["all SKUs pre-approved catalogue"] = bool(q.lines) and all(
-            bool((cat.get(l.sku_id) or {}).get("pre_approved_config_eligible")) for l in q.lines)
-    if auto.get("require_discount_within_band", True):
-        def within(l):
-            band = (cat.get(l.sku_id) or {}).get("pre_approved_discount_band_pct")
-            return band is not None and l.discount_pct <= float(band) + 1e-9
-        checks["discounts within pre-approved bands"] = bool(q.lines) and all(within(l) for l in q.lines)
-    eligible = all(checks.values())
-
-    if eligible:
-        return ApprovalRouting(tier="Auto-approve", auto_approval_eligible=True,
-                               reasons=["All auto-approval conditions met: " + "; ".join(checks)])
-    reasons.append("Auto-approval not eligible: " + "; ".join(k for k, v in checks.items() if not v))
-
     tier = "First Approver"
     for t in doa.get("tiers", []):
         if acv >= t.get("min_acv_eur", 0):
             tier = t["tier"]
             break
-    reasons.append(f"ACV {_eur(acv)} -> {tier} (DoA)")
-
+    reasons = [f"ACV {_eur(acv)} -> {tier} (DoA)"]
     escalators = set(doa.get("escalate_to_mu_cfo_when", []))
     esc = []
     if "custom_tc" in escalators and q.t_and_c_type == "Custom":
@@ -375,7 +400,139 @@ def route_approval(q: QuoteDraft, results: list[RuleResult], rs: RuleSet, cat: C
     if esc and TIER_ORDER.index(tier) < TIER_ORDER.index("MU CFO"):
         tier = "MU CFO"
         reasons.append("Escalated to MU CFO: " + ", ".join(esc))
-    return ApprovalRouting(tier=tier, auto_approval_eligible=False, reasons=reasons)
+    return tier, reasons
+
+
+def waiver_problems(w, required_tier: str, rs: RuleSet) -> list[str]:
+    """Why a waiver is not valid (empty list = valid). Authority: approver tier >= required DoA tier."""
+    spec = rs.spec.get("waivers")
+    if spec is None:
+        return ["waivers are not defined in this ruleset version"]
+    problems = [f"missing {f}" for f in spec.get("required_fields", []) if not str(getattr(w, f, "") or "").strip()]
+    if w.actor_role not in TIER_ORDER[1:]:
+        problems.append(f"'{w.actor_role}' is not a DoA approver tier")
+    elif spec.get("authority") == "required_tier" and TIER_ORDER.index(w.actor_role) < TIER_ORDER.index(required_tier):
+        problems.append(f"{w.actor_role} has no authority for a {required_tier} deal")
+    return problems
+
+
+def _within_band(l, cat: Catalogue) -> bool:
+    band = (cat.get(l.sku_id) or {}).get("pre_approved_discount_band_pct")
+    return band is not None and l.discount_pct <= float(band) + 1e-9
+
+
+def human_review_triggers(q: QuoteDraft, results: list[RuleResult], auto: dict, cat: Catalogue) -> list[str]:
+    """Conditions under which a person must always review the quote (never auto-approved)."""
+    cfg = auto.get("human_review_triggers") or {}
+    out: list[str] = []
+    hr = cfg.get("high_risk_customer")
+    if hr and q.renewal_risk_score is not None and q.renewal_risk_score >= float(hr.get("renewal_risk_score_min", 0.7)):
+        out.append(f"high-risk customer (renewal risk {q.renewal_risk_score:.2f})")
+    if cfg.get("discount_beyond_band") and not all(_within_band(l, cat) for l in q.lines):
+        out.append("discount beyond the standard band")
+    if cfg.get("term_or_billing_change") and q.deal_type == "Renewal":
+        prev = q.previous_contract
+        if prev is None:
+            out.append("contract being renewed unknown: a term/billing change cannot be ruled out")
+        else:
+            if prev.term_years and q.contract_years and round(prev.term_years) != round(q.contract_years):
+                out.append(f"contract length change ({prev.term_years:g} -> {q.contract_years:g} years)")
+            if prev.license_models and set(prev.license_models) != {l.license_model for l in q.lines}:
+                out.append("billing/license model change")
+        if len(set(q.ramp_pct)) > 1:
+            out.append("ramped (non-flat) billing")
+    if cfg.get("uncapped_overage") and any(l.license_model == "Subscription+Overage" and not l.overage_capped
+                                           for l in q.lines):
+        out.append("uncapped overage")
+    if cfg.get("consumption_renewal") and q.deal_type == "Renewal" and any(l.license_model == "Consumption"
+                                                                           for l in q.lines):
+        out.append("consumption renewal")
+    if cfg.get("waived_blocker") and any(r.waiver is not None for r in results):
+        out.append("blocker waived by an approver")
+    return out
+
+
+def _sampled(input_sha256: str, pct: float) -> bool:
+    """Deterministic post-audit sample: same quote input -> same decision, no randomness."""
+    return pct > 0 and int(input_sha256[:8] or "0", 16) % 10_000 < pct * 100
+
+
+def route_approval(q: QuoteDraft, results: list[RuleResult], rs: RuleSet, cat: Catalogue,
+                   input_sha256: str = "") -> ApprovalRouting:
+    auto = rs.spec.get("auto_approval", {})
+    mode = auto.get("mode", "live")
+    acv = q.acv
+    # per-deal-type track (v1.2.0+); older rulesets define segments / catalogue at the top level
+    track = auto.get("renewals" if q.deal_type == "Renewal" else "new_business") or {
+        "segments": auto.get("segments", []), "require_catalogue_only": auto.get("require_catalogue_only", True)}
+    triggers_cfg = auto.get("human_review_triggers") or {}
+
+    blockers = [r for r in results if not r.passed and r.severity == "Blocker" and r.waiver is None]
+    warnings = [r for r in results if not r.passed and r.severity == "Warning"]
+    checks = {
+        "no open blocker": not blockers,
+        "no warnings": auto.get("allow_warnings", False) or not warnings,
+        f"ACV <= {_eur(auto.get('max_acv_eur', 0))}": acv <= auto.get("max_acv_eur", 0),
+        f"segment in {track.get('segments')}": q.segment in track.get("segments", []),
+        f"T&C in {auto.get('t_and_c_types')}": q.t_and_c_type in auto.get("t_and_c_types", []),
+        "MCCA signed": (q.mcca_status == "Signed") or not auto.get("require_mcca_signed", True),
+    }
+    if track.get("require_catalogue_only", True):
+        checks["all SKUs pre-approved catalogue"] = bool(q.lines) and all(
+            bool((cat.get(l.sku_id) or {}).get("pre_approved_config_eligible")) for l in q.lines)
+    if auto.get("require_discount_within_band", True) and not triggers_cfg.get("discount_beyond_band"):
+        checks["discounts within pre-approved bands"] = bool(q.lines) and all(_within_band(l, cat) for l in q.lines)
+    if auto.get("require_ssp_documented"):
+        checks["SSP documented on every line (ASC 606)"] = bool(q.lines) and all(l.ssp_documented for l in q.lines)
+    triggers = human_review_triggers(q, results, auto, cat)
+    eligible = mode != "off" and all(checks.values()) and not triggers
+
+    tier, doa_reasons = doa_tier(q, rs, cat)
+    sample = eligible and _sampled(input_sha256, float((auto.get("audit") or {}).get("post_audit_sample_pct", 0)))
+    met = "All auto-approval conditions met: " + "; ".join(checks)
+    if eligible and mode == "live":
+        return ApprovalRouting(tier="Auto-approve", auto_approval_eligible=True, auto_approval_mode=mode,
+                               post_audit_sample=sample,
+                               reasons=[met] + (["Selected for post-audit human review (sample)"] if sample else []))
+    if eligible:  # shadow
+        return ApprovalRouting(
+            tier=tier, auto_approval_eligible=True, auto_approval_mode=mode, post_audit_sample=sample,
+            reasons=[met, f"SHADOW MODE: would auto-approve, but the auto-approval governance has no CFO sign-off "
+                          f"yet -> routed to {tier}"] + doa_reasons)
+    reasons = []
+    failed = [k for k, v in checks.items() if not v]
+    if mode == "off":
+        reasons.append("Auto-approval disabled in this ruleset")
+    elif failed:
+        reasons.append("Auto-approval not eligible: " + "; ".join(failed))
+    if triggers:
+        reasons.append("Always reviewed by a person: " + "; ".join(triggers))
+    return ApprovalRouting(tier=tier, auto_approval_eligible=False, auto_approval_mode=mode,
+                           human_review_triggers=triggers, reasons=reasons + doa_reasons)
+
+
+# --------------------------------------------------------------------------------------------
+# Post-approval amendments
+# --------------------------------------------------------------------------------------------
+AMENDMENT_IGNORED = {"version", "field_sources", "waivers"}
+
+
+def classify_amendment(before: QuoteDraft, after: QuoteDraft, rs: RuleSet) -> dict:
+    """Which changes after approval need re-approval. Only fields listed as administrative are exempt;
+    everything else (price, quantity, terms, billing, dates incl. close date, evidence) needs re-approval."""
+    spec = rs.spec.get("post_approval_changes")
+    b, a = before.model_dump(mode="json"), after.model_dump(mode="json")
+    changed = sorted(k for k in a if k not in AMENDMENT_IGNORED and a.get(k) != b.get(k))
+    if not spec:
+        return {"changed_fields": changed, "administrative": [], "material": changed,
+                "requires_reapproval": bool(changed),
+                "reason": "ruleset defines no post-approval policy: every change needs re-approval"}
+    admin = set(spec.get("administrative_fields", []))
+    material = [k for k in changed if k not in admin]
+    return {"changed_fields": changed, "administrative": [k for k in changed if k in admin], "material": material,
+            "requires_reapproval": bool(material),
+            "reason": spec.get("reapproval_reason", "material change") if material
+            else "administrative change only (logged, no re-approval)"}
 
 
 # --------------------------------------------------------------------------------------------
@@ -390,18 +547,31 @@ def evaluate(q: QuoteDraft, rs: RuleSet, catalogue: Catalogue) -> RuleReport:
     input_payload = {"quote": q.model_dump(mode="json", exclude={"field_sources"}), "catalogue": cat}
     input_sha = sha256_text(canonical_json(input_payload))
 
+    required_tier, _ = doa_tier(q, rs, cat)
+    waivers = {w.rule_id: w for w in q.waivers}
+    allowed_sev = set((rs.spec.get("waivers") or {}).get("allowed_severities", []))
     results: list[RuleResult] = []
     for rule in rs.rules:
         fn = EVALUATORS.get(rule["id"])
         if fn is None or not rule.get("enabled", True):
             continue
         passed, msg, ev, line_ids, sev_override = fn(q, rule, cat)
+        severity = sev_override or rule["severity"]
+        waiver = None
+        if not passed and (w := waivers.get(rule["id"])) and severity in allowed_sev:
+            problems = waiver_problems(w, required_tier, rs)
+            if problems:
+                msg += f" (waiver rejected: {'; '.join(problems)})"
+            else:
+                waiver = w
+                msg += f" WAIVED by {w.actor_id} ({w.actor_role}) on {w.timestamp}: {w.rationale}"
         results.append(RuleResult(
             rule_id=rule["id"], dhi_code=rule.get("dhi_code"), name=rule["name"], category=rule["category"],
-            severity=sev_override or rule["severity"], passed=passed, message=msg,
+            severity=severity, passed=passed, message=msg,
             remediation="" if passed else rule.get("remediation", ""), evidence=ev, line_ids=line_ids,
+            assumption=bool(rule.get("assumption")), waiver=waiver,
         ))
-    routing = route_approval(q, results, rs, cat)
+    routing = route_approval(q, results, rs, cat, input_sha)
     report = RuleReport(quote_id=q.quote_id, ruleset_version=rs.version, ruleset_sha256=rs.sha256,
                         input_sha256=input_sha, results=results, routing=routing,
                         acv=q.acv, tcv=q.tcv, year1_acv=q.year1_acv)

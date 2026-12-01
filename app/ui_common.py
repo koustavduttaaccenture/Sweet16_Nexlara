@@ -20,7 +20,10 @@ SEV_ICON = {"Blocker": "⛔ Blocker", "Warning": "⚠️ Warning", "Info": "ℹ�
 TIER_ICON = {"Auto-approve": "✅ Auto-approve", "First Approver": "👤 First Approver", "MU CFO": "💼 MU CFO",
              "Board": "🏛️ Board"}
 ACTORS = ["AE-010 (Lars Brandt, Enterprise AE)", "AE-007 (Corporate AE)", "CRE-001 (Contract Renewal Exec)",
-          "GCF-001 (Mia Hoffmann, GCF Manager)", "FBS-003 (Field Business Support)"]
+          "GCF-001 (Mia Hoffmann, GCF Manager)", "FBS-003 (Field Business Support)",
+          "APPR-010 (First Approver)", "MUCFO-001 (MU CFO)", "BOARD-001 (Board approver)"]
+# DoA approver tier per actor (only approvers can waive Blockers; no real permissions in the POC)
+APPROVER_ROLES = {"APPR-010": "First Approver", "MUCFO-001": "MU CFO", "BOARD-001": "Board"}
 
 
 def page_setup(title: str, icon: str = "📄"):
@@ -53,11 +56,15 @@ def eur(x) -> str:
 
 
 def report_table(report) -> pd.DataFrame:
+    from nexlara.agents.tools import historical_pass_through
+
     rows = []
     for r in sorted(report.results, key=lambda r: (r.passed, {"Blocker": 0, "Warning": 1, "Info": 2}[r.severity])):
-        rows.append({"Result": "✅ pass" if r.passed else SEV_ICON[r.severity], "Rule": r.rule_id,
-                     "DHI": r.dhi_code or "", "Check": r.name, "Finding": r.message,
-                     "How to fix": r.remediation})
+        result = "✅ pass" if r.passed else ("🟢 waived" if r.waiver else SEV_ICON[r.severity])
+        rows.append({"Result": result, "Finding": r.message, "How to fix": r.remediation,
+                     "Usually approved anyway?": "" if r.passed else (historical_pass_through(r.dhi_code) or ""),
+                     "Certainty": "⚠️ rule not yet confirmed by Finance" if r.assumption else "",
+                     "Rule": r.rule_id, "DHI": r.dhi_code or "", "Check": r.name})
     return pd.DataFrame(rows)
 
 
@@ -67,6 +74,18 @@ def render_report(report, show_passed: bool = False):
     c2.metric("Blockers / Warnings", f"{len(report.blockers)} / {len(report.warnings)}")
     c3.metric("Approval route", TIER_ICON.get(report.routing.tier, report.routing.tier))
     c4.metric("ACV · TCV", f"{eur(report.acv)} · {eur(report.tcv)}")
+    rt = report.routing
+    if rt.auto_approval_eligible and rt.auto_approval_mode == "shadow":
+        st.info(f"**Would auto-approve** (shadow mode): all conditions met, but auto-approval has no CFO sign-off "
+                f"yet, so the quote still goes to **{rt.tier}**." + (" Selected for post-audit sample." if
+                                                                      rt.post_audit_sample else ""))
+    elif rt.tier == "Auto-approve" and rt.post_audit_sample:
+        st.info("Auto-approved and selected for the post-audit sample (a person re-checks it).")
+    if rt.human_review_triggers:
+        st.warning("**Always reviewed by a person:** " + "; ".join(rt.human_review_triggers))
+    if report.waived_blockers:
+        st.caption("Waived blockers: " + ", ".join(f"{b.rule_id} by {b.waiver.actor_id} ({b.waiver.actor_role})"
+                                                   for b in report.waived_blockers))
     df = report_table(report)
     if not show_passed:
         df = df[df.Result != "✅ pass"]

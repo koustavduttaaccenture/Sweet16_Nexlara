@@ -44,7 +44,15 @@ with a:
     st.markdown("Escalate to MU CFO when: " + ", ".join(spec["doa"].get("escalate_to_mu_cfo_when", [])))
 with b:
     st.markdown("#### Auto-approval conditions" + (" ⚠️ assumption" if spec["auto_approval"].get("assumption") else ""))
+    mode = spec["auto_approval"].get("mode", "live")
+    if mode == "shadow":
+        st.warning("**Shadow mode**: eligibility is computed, logged and sampled, but quotes still go to the DoA "
+                   "tier (no CFO sign-off on auto-approval governance yet).")
     st.json(spec["auto_approval"])
+for key, title in (("waivers", "Blocker waivers"), ("post_approval_changes", "Changes after approval")):
+    if spec.get(key):
+        with st.expander(title):
+            st.json(spec[key])
 
 st.markdown("#### Compare versions")
 o1, o2 = st.columns(2)

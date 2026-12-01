@@ -56,12 +56,28 @@ def draft_summary(q: QuoteDraft) -> dict:
     }
 
 
+def historical_pass_through(dhi_code: str | None) -> str | None:
+    """Plain-language answer to 'does this usually get through anyway?' from historical outcomes."""
+    from nexlara.data.repo import get_repo
+
+    o = get_repo().flag_outcomes().get(dhi_code or "")
+    if not o or not o["decided"]:
+        return None
+    return (f"Historically {o['approved']} of {o['decided']} decided quotes with this flag were approved "
+            f"({o['approval_rate']:.0%}).")
+
+
 def report_summary(r: RuleReport) -> dict:
     return {
         "verdict": r.verdict, "ruleset_version": r.ruleset_version, "approval_tier": r.routing.tier,
-        "auto_approval_eligible": r.routing.auto_approval_eligible, "routing_reasons": r.routing.reasons,
+        "auto_approval_eligible": r.routing.auto_approval_eligible,
+        "auto_approval_mode": r.routing.auto_approval_mode,
+        "always_human_review_because": r.routing.human_review_triggers,
+        "routing_reasons": r.routing.reasons,
         "failures": [{"rule_id": f.rule_id, "dhi_code": f.dhi_code, "severity": f.severity, "message": f.message,
-                      "remediation": f.remediation} for f in r.failures],
+                      "remediation": f.remediation, "waived": f.waiver is not None,
+                      "rule_is_unconfirmed_assumption": f.assumption,
+                      "usually_gets_through": historical_pass_through(f.dhi_code)} for f in r.failures],
     }
 
 

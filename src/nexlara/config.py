@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     audit_db_path: str = "./audit.db"
     data_dir: str = "./data"
     rules_dir: str = "./rules"
-    ruleset_version: str = "1.1.0"
+    ruleset_version: str = "1.2.0"
     agent_max_iterations: int = 8
 
     def path(self, value: str) -> Path:

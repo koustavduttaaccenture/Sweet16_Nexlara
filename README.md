@@ -27,14 +27,14 @@ Without a Foundry key, everything works except the LLM narrative and explanation
 | `LLM_ALT_MODEL` | `gpt-5.2-1` | Alternative, selectable in the sidebar |
 | `AZURE_FOUNDRY_RESOURCE` / `AZURE_FOUNDRY_API_KEY` | | Foundry resource name and key |
 | `AZURE_FOUNDRY_ANTHROPIC_BASE_URL` / `AZURE_FOUNDRY_OPENAI_BASE_URL` | derived | Optional explicit endpoints |
-| `RULESET_VERSION` | `1.1.0` | Active rule set |
+| `RULESET_VERSION` | `1.2.0` | Active rule set |
 
 Claude models go through `agent_framework.anthropic.AnthropicFoundryClient`. GPT models go through `agent_framework.openai.OpenAIChatCompletionClient` on the Foundry `/openai/v1/` endpoint.
 
 ## Layout
 
 ```
-rules/rules_v1.0.0.yaml, rules_v1.1.0.yaml   versioned, immutable rule sets
+rules/rules_v1.0.0.yaml … rules_v1.2.0.yaml   versioned, immutable rule sets (v1.2.0 = stakeholder answers)
 src/nexlara/
   config.py, models.py, llm.py
   data/repo.py            mock D365 repository (CSV) + historical quote rebuild
@@ -54,13 +54,23 @@ tests/                    pytest (rules golden tests, audit chain, agent wiring 
 
 ## Demo script
 1. **Quote Draft:** pick `OPP-2025-00003`. Add `NX-ERP-FI-TNT` x3 at 55% and `NX-HCM-EC-USR` x2000, set MCCA *Signed*, then Generate. The draft fails the below-LEP rule and the auto-attached AI unit rule. Apply the fixes and the quote turns PASS.
-2. **Auto-approve:** pick `OPP-2025-00004` with `NX-HCM-EC-USR` x500 and `NX-SUP-STD` x1, leave the discount blank, set MCCA *Signed*. The route is ✅ Auto-approve.
+2. **Auto-approve (shadow):** pick `OPP-2025-00004` with `NX-HCM-EC-USR` x500 and `NX-SUP-STD` x1, leave the discount blank, set MCCA *Signed*. The quote meets every auto-approval condition, but auto-approval has no CFO sign-off yet, so it runs in shadow mode: "would auto-approve", still routed to the First Approver. On submit, the decision is audited and may be sampled for post-audit review (Trace & Audit page). Under v1.1.0 the same quote routes to ✅ Auto-approve.
 3. **Renewal:** pick `OPP-2025-00118` (Bratislava Group, risk 0.94). The BOM is preloaded and the Renewal agent works from the risk signals.
 4. **Trace & Audit:** open the run tree and check the hash chain.
 5. **Evals:** run the replay, then open a rejected quote to see the minimal fixes, the LLM explanation and the AE decision.
 
+## Business answers
+The stakeholder Q&A is in [docs-oryginal/business-answers.md](docs-oryginal/business-answers.md), and its decisions D1–D14 are encoded in `rules_v1.2.0.yaml`:
+- Auto-approval capped at €250k, in **shadow mode** until CFO sign-off.
+- Human-review triggers: high-risk customer, discount beyond band, term or billing change, uncapped overage, consumption renewal.
+- ASC 606: SSP is required on every subscription/consumption line, and a variable consideration estimate is required for overage/usage.
+- Blocker waivers only by an approver at the DoA tier, with a rationale.
+- Post-approval changes: only typos and contacts skip re-approval. Close date does not.
+- Stale catalogue prices are caught before submit.
+
 ## Assumptions (visible in the Rules tab)
-- **Phasing:** v1.0.0 applies the brief literally (Year-1 ≥ 50% of total contract value). v1.1.0, which is active, measures against annualised value; the literal rule fails every flat 3-year deal.
+- **Phasing:** v1.0.0 applies the brief literally (Year-1 ≥ 50% of total contract value). v1.1.0 and later measure against annualised value; the literal rule fails every flat 3-year deal.
+- **v1.2.0 open points:** the high-risk threshold (risk score ≥ 0.7), the post-audit sample rate (10%), applying the variable-consideration rule to Consumption, "billing change" approximated by a license-model change or a ramp (CPQ has no billing field), and the mandated approvals per DoA tier (1/2/3).
 - **Thresholds:** DoA ACV bands (≥ €1M MU CFO, ≥ €2.5M Board) and the auto-approval cap (€250k, Corporate, Standard T&C, catalogue-only, within bands) are not given in the brief.
 - **Policy evidence:** SoW, bypass documentation, maintenance rate, subcontractor rate and allocation schedule have no data columns. For historical quotes they are derived from unresolved DHI flags.
 - **Permissions:** none in the POC. The actor is chosen in the sidebar and recorded on every event.

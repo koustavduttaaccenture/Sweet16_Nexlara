@@ -50,7 +50,7 @@ def swap_to_successor(line: BomLine, cat: Mapping[str, dict]) -> BomLine | None:
         "list_price": list_price, "lep": float(succ["lep_eur"]), "net_price": _round(net),
         "discount_pct": round((1 - net / list_price) * 100, 2), "lifecycle_status": "Active",
         "successor_sku_id": None, "ssp_documented": succ.get("ssp_published_eur") is not None
-        or succ["license_model"] in ("Subscription", "Perpetual"),
+        or succ["license_model"] == "Perpetual",
         "overage_rate": succ.get("overage_rate_eur"),
         "total_acv": round(total, 2), "year1_acv": round(total * y1_share, 2), "source": "fix"})
 
@@ -122,6 +122,19 @@ def propose_fixes(q: QuoteDraft, report: RuleReport, cat: Mapping[str, dict]) ->
                     add(rid, "attach_ssp", f"Attach SSP schedule for {item['sku_id']}",
                         "No published SSP in catalogue - Revenue Accounting must provide an SSP schedule.",
                         "ae_action", line_id=lid)
+        elif rid == "R-606-003":
+            add(rid, "attest", "Attach variable consideration estimate",
+                "Revenue Accounting estimates overage/usage revenue and constrains it at contract inception "
+                "(ASC 606). Only a human can confirm this.", "ae_action",
+                field="variable_consideration_estimate", value=True)
+        elif rid == "R-DATA-004":
+            for lid in r.line_ids:
+                l = lines[lid]
+                s = cat.get(l.sku_id, {})
+                add(rid, "reprice_catalogue", f"Reprice {l.sku_id} from the catalogue",
+                    f"List €{l.list_price:,.2f} -> €{float(s.get('list_price_eur') or 0):,.2f}, LEP "
+                    f"€{float(s.get('lep_eur') or 0):,.2f}; keeps the {l.discount_pct:.1f}% discount.", "auto",
+                    line_id=lid)
         elif rid == "R-606-002":
             add(rid, "attest", "Attach revenue allocation schedule",
                 "Allocate transaction price across perpetual and cloud performance obligations.", "ae_action",
@@ -185,6 +198,16 @@ def apply_fix(q: QuoteDraft, fix: Fix, cat: Mapping[str, dict]) -> QuoteDraft:
             q.ramp_pct = []
     elif op == "snap_term":
         q.contract_end = add_years(q.contract_start, int(p["years"])) - timedelta(days=1)
+    elif op == "reprice_catalogue":
+        new = []
+        for l in q.lines:
+            if l.line_id == p["line_id"]:
+                s = cat[l.sku_id]
+                list_price = float(s["list_price_eur"])
+                l = reprice(l.model_copy(update={"list_price": list_price, "lep": float(s["lep_eur"])}),
+                            list_price * (1 - l.discount_pct / 100))
+            new.append(l)
+        q.lines = new
     elif op == "swap_successor":
         q.lines = [(swap_to_successor(l, cat) or l) if l.line_id == p["line_id"] else l for l in q.lines]
     elif op == "remove_line":

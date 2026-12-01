@@ -4,6 +4,7 @@ import json
 import pandas as pd
 import streamlit as st
 
+from nexlara.agents.orchestrator import hitl_review_auto_approval
 from nexlara.audit.store import EVENT_TYPES, get_store
 
 ui.page_setup("Trace & Audit", "🔎")
@@ -32,6 +33,32 @@ if lookup:
         ss.trace_run = e["run_id"]
     else:
         st.warning("No event with that ID.")
+
+# ---- auto-approval audit: every decision + post-audit sample reviewed by a person ----
+with st.expander("🧾 Auto-approval audit & post-audit sample", expanded=False):
+    autos = store.auto_approvals()
+    if not autos:
+        st.info("No (shadow) auto-approvals recorded yet.")
+    else:
+        st.dataframe(pd.DataFrame([{
+            "When": a["started_at"][:19], "Quote": a["quote_id"], "Decision": a["name"], "By": a["agent"],
+            "Rationale": a["rationale"], "Reviews": "; ".join(
+                f"{r['actor_id']}: {'agree' if json.loads(r['payload_json'])['agree'] else 'DISAGREE'}"
+                for r in a["reviews"]) or "-", "event_id": a["event_id"]} for a in autos]),
+            hide_index=True, width="stretch")
+        queue = [a for a in autos if "post-audit sample" in a["name"] and not a["reviews"]]
+        st.caption(f"Post-audit queue: {len(queue)} sampled auto-approval(s) waiting for a person.")
+        if queue:
+            pick = st.selectbox("Review", [a["event_id"] for a in queue],
+                                format_func=lambda i: next(f"{a['quote_id']} · {a['started_at'][:19]}"
+                                                           for a in queue if a["event_id"] == i))
+            rv_rat = st.text_input("Review rationale", key="postaudit_rat")
+            ca, cb = st.columns(2)
+            target = next(a for a in queue if a["event_id"] == pick)
+            for col, agree in ((ca, True), (cb, False)):
+                if col.button("✔ Agree" if agree else "✖ Disagree", key=f"pa_{agree}", disabled=not rv_rat.strip()):
+                    hitl_review_auto_approval(target["run_id"], actor, pick, agree, rv_rat)
+                    st.rerun()
 
 # ---- run selection ----
 kind = st.radio("Run type", ["draft", "eval", "all"], horizontal=True)

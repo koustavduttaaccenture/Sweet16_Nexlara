@@ -12,7 +12,7 @@ from pathlib import Path
 import pandas as pd
 
 from nexlara.config import get_settings
-from nexlara.models import Attestations, BomLine, QuoteDraft, deal_type_for
+from nexlara.models import Attestations, BomLine, PreviousContract, QuoteDraft, deal_type_for
 
 FILES = {
     "opps": "opportunity_pipeline.csv",
@@ -206,9 +206,48 @@ class D365Repository:
             close_date=_date(q["close_date"]), license_model=q["license_model"],
             mcca_status=q["mcca_status"], t_and_c_type=q["t_and_c_type"],
             declared_total_acv=float(q["total_acv_eur"]) if q.get("total_acv_eur") is not None else None,
+            pipeline_estimated_acv=float(opp["estimated_acv_eur"]) if opp.get("estimated_acv_eur") is not None else None,
+            renewal_risk_score=self.renewal_risk_score(opp, opp.get("account_name")),
+            previous_contract=self.previous_contract(q["opp_id"], int(q["quote_version"])),
             submission_notes=notes, lines=self.bom_lines(quote_id, flags), attestations=att,
             version=int(q["quote_version"]),
         )
+
+    def renewal_risk_score(self, opp: dict | None, account_name: str | None) -> float | None:
+        """Opportunity risk score, else the account's renewal risk signal."""
+        if opp and opp.get("renewal_risk_score") is not None:
+            return float(opp["renewal_risk_score"])
+        risk = self.get_renewal_risk(account_name or "")
+        return float(risk["renewal_risk_score"]) if risk and risk.get("renewal_risk_score") is not None else None
+
+    def previous_contract(self, opp_id: str | None, before_version: int | None = None) -> PreviousContract | None:
+        """Terms of the last APPROVED quote on the opportunity (the contract being renewed / amended)."""
+        if not opp_id:
+            return None
+        qs = self.quotes_for_opp(opp_id)
+        qs = qs[qs.quote_status == "Approved"]
+        if before_version is not None:
+            qs = qs[qs.quote_version < before_version]
+        if not len(qs):
+            return None
+        row = {k: _none(v) for k, v in qs.iloc[-1].to_dict().items()}
+        start, end = _date(row["contract_start_date"]), _date(row["contract_end_date"])
+        years = round(((end - start).days + 1) / 365.25, 2) if start and end else None
+        models = sorted({l.license_model for l in self.bom_lines(row["quote_id"])})
+        return PreviousContract(quote_id=row["quote_id"], term_years=years, license_models=models)
+
+    def flag_outcomes(self) -> dict[str, dict]:
+        """How often quotes carrying each DHI flag were approved anyway (decided quotes only)."""
+        if not hasattr(self, "_flag_outcomes"):
+            q = self.t["quotes"][["quote_id", "quote_status"]]
+            f = self.t["flags"][["quote_id", "flag_code"]].drop_duplicates().merge(q, on="quote_id")
+            f = f[f.quote_status.isin(["Approved", "Rejected"])]
+            out = {}
+            for code, g in f.groupby("flag_code"):
+                approved = int((g.quote_status == "Approved").sum())
+                out[code] = {"decided": int(len(g)), "approved": approved, "approval_rate": round(approved / len(g), 2)}
+            self._flag_outcomes = out
+        return self._flag_outcomes
 
     def latest_quote_for_opp(self, opp_id: str) -> str | None:
         qs = self.quotes_for_opp(opp_id)
